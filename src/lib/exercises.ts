@@ -92,12 +92,10 @@ export const EXERCISES: Exercise[] = [
   exercise("triad", "Arpège 1-3-5-3-1", "Arpèges", "1:2 3:2 5:2 3:2 1:4", { bpm: 92 }),
   exercise("arp-octave", "Arpège 1-3-5-8-5-3-1", "Arpèges", "1 3 5 8:2 5 3 1:3"),
   exercise("arp-ninth", "Arpège de neuvième", "Arpèges", "1 3 5 8 10 9 7 5 4 2 1:3", { bpm: 104 }),
-  // Octave et demie (19 demi-tons) : montée en arpège jusqu à 12, descente 5 notes en gamme puis arpège.
-  exercise("arp-octave-half", "1,5 octave : arpège, 5 notes, arpège", "Octave et demie", "1 3 5 8 10 12:2 11 10 9 8 5 3 1:3", { bpm: 100 }),
-  exercise("octave-half-scale", "1,5 octave : arpège, gamme en descente", "Octave et demie",
-    "1 3 5 8 10 12:2 11 10 9 8 7 6 5 4 3 2 1:3", { bpm: 112 }),
-  exercise("octave-half-seventh", "1,5 octave : arpège, descente avec 7e", "Octave et demie",
-    "1 3 5 8 10 12:2 10 8 7 5 3 1:3", { bpm: 100 }),
+  // Octave et demie (19 demi-tons) : montée sur deux accords majeurs (1-3-5, 8-10-12),
+  // descente sur l'arpège de 7e de dominante (12-11-9-7-5-4-2) qui se résout sur la tonique.
+  exercise("octave-half", "Octave et demie : 2 accords, descente en 7e de dominante", "Octave et demie",
+    "1 3 5 8 10 12:2 11 9 7 5 4 2 1:3", { bpm: 100 }),
   exercise("octave-jump", "Saut d’octave 1-8-1", "Intervalles", "1:2 8:4 1:4", { bpm: 80 }),
   exercise("fifth-down", "Descente 5-4-3-2-1", "Intervalles", "5:2 4 3 2 1:4", { bpm: 84 }),
   exercise("staccato", "Staccato 1-3-5-8-5-3-1", "Agilité", "1 3 5 8 5 3 1:2", { articulation: 0.4, bpm: 112 }),
