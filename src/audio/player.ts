@@ -256,16 +256,46 @@ export class Player {
     this.onState(s);
   }
 
-  /** Joue une note de référence (clic sur le clavier) sans toucher à l'exercice. */
+  // Le clavier a son propre contexte audio : il reste jouable quand l'exercice est en pause
+  // (le contexte de l'exercice est alors suspendu).
+  private keysCtx: AudioContext | null = null;
+  private keysSynth!: Synth;
+  private keysGain!: GainNode;
+
+  private ensureKeys(): AudioContext {
+    if (this.keysCtx) return this.keysCtx;
+    const Ctor =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctor({ latencyHint: "interactive" });
+    this.keysGain = ctx.createGain();
+    this.keysGain.gain.value = this.s.volume;
+    this.keysGain.connect(ctx.destination);
+    this.keysSynth = new Synth(ctx, this.keysGain);
+    this.keysCtx = ctx;
+    return ctx;
+  }
+
+  /** Note de référence brève (calibrage, clavier au clavier d'ordi). */
   preview(midi: number): void {
-    if (this.state === "paused") return;
-    const ctx = this.ensureCtx();
+    const ctx = this.ensureKeys();
     ctx.resume();
-    this.synth.play(midi, ctx.currentTime + 0.01, 0.6, 0.5);
+    this.keysSynth.timbre = this.s.timbre;
+    this.keysGain.gain.value = this.s.volume;
+    this.keysSynth.play(midi, ctx.currentTime + 0.01, 0.6, 0.5);
+  }
+
+  /** Touche maintenue : sonne jusqu'au relâchement. N'avance jamais l'exercice. */
+  holdKey(midi: number): () => void {
+    const ctx = this.ensureKeys();
+    ctx.resume();
+    this.keysSynth.timbre = this.s.timbre;
+    this.keysGain.gain.value = this.s.volume;
+    return this.keysSynth.hold(midi, 0.5);
   }
 
   destroy(): void {
     this.clearTimer();
     this.ctx?.close();
+    this.keysCtx?.close();
   }
 }

@@ -23,6 +23,29 @@ export class Synth {
   constructor(private ctx: AudioContext, private out: AudioNode) {}
 
   play(midi: number, time: number, duration: number, velocity = 0.5): void {
+    const release = this.start(midi, time, velocity);
+    release(time + Math.max(0.05, duration));
+  }
+
+  /**
+   * Note tenue tant qu'on n'appelle pas la fonction renvoyée (touche de piano maintenue).
+   * Coupée d'office après `maxSeconds` pour ne jamais laisser une note bloquée.
+   */
+  hold(midi: number, velocity = 0.5, maxSeconds = 8): () => void {
+    const t = this.ctx.currentTime + 0.005;
+    const release = this.start(midi, t, velocity);
+    let done = false;
+    const stop = () => {
+      if (done) return;
+      done = true;
+      release(Math.max(this.ctx.currentTime, t + 0.08));
+    };
+    window.setTimeout(stop, maxSeconds * 1000);
+    return stop;
+  }
+
+  /** Attaque d'une voix ; renvoie la fonction qui programme son relâchement. */
+  private start(midi: number, time: number, velocity: number): (at: number) => void {
     const { ctx } = this;
     const freq = midiToFreq(midi);
     const gain = ctx.createGain();
@@ -46,7 +69,6 @@ export class Synth {
     // Les aigus sont un peu atténués pour ne pas agresser.
     const peak = velocity * Math.min(1, 1.25 - (midi - 48) / 80);
     const env = gain.gain;
-    const end = time + Math.max(0.05, duration);
     env.setValueAtTime(0, time);
     if (this.timbre === "piano") {
       env.linearRampToValueAtTime(peak, time + 0.006);
@@ -54,17 +76,24 @@ export class Synth {
     } else {
       env.linearRampToValueAtTime(peak * 0.8, time + 0.04);
     }
-    env.setTargetAtTime(0, end, this.timbre === "piano" ? 0.09 : 0.05);
+    for (const osc of oscs) osc.start(time);
 
-    for (const osc of oscs) {
-      osc.start(time);
-      osc.stop(end + 0.6);
-    }
     const voice: ActiveVoice = { gain, oscs };
     this.voices.add(voice);
     oscs[0].onended = () => {
       gain.disconnect();
       this.voices.delete(voice);
+    };
+
+    return (end: number) => {
+      env.setTargetAtTime(0, end, this.timbre === "piano" ? 0.09 : 0.05);
+      for (const osc of oscs) {
+        try {
+          osc.stop(end + 0.6);
+        } catch {
+          /* déjà arrêté */
+        }
+      }
     };
   }
 

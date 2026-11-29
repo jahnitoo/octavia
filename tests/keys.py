@@ -1,0 +1,18 @@
+from playwright.sync_api import sync_playwright
+INIT = open("latency.py").read().split('INIT = """')[1].split('"""')[0].replace("d.delayTime.value = 0.3", "d.delayTime.value = 0.0")
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--autoplay-policy=no-user-gesture-required"])
+    pg = b.new_page(viewport={"width":1400,"height":1000}); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.add_init_script(INIT); pg.goto("file:///home/claude/octavia/dist/index.html"); pg.wait_for_selector(".stage")
+    d3 = pg.locator(".piano button[aria-label='D3']")
+    _b = d3.bounding_box(); pg.mouse.click(_b["x"]+_b["width"]/2, _b["y"]+_b["height"]-15)  # crée le contexte du clavier (branché sur le faux micro)
+    pg.get_by_role("button", name="Activer le micro").last.click(); pg.wait_for_timeout(500)
+    print("bandeau micro visible:", pg.locator(".feedback").count())
+    pg.click(".play-btn"); pg.wait_for_timeout(1200); pg.click(".play-btn"); pg.wait_for_timeout(300)
+    print("état:", pg.locator(".phase").text_content())
+    box = d3.bounding_box(); pg.mouse.move(box["x"]+box["width"]/2, box["y"]+box["height"]-15)
+    pg.mouse.down(); pg.wait_for_timeout(1200)
+    print("touche tenue -> classe:", d3.get_attribute("class"), "| accordeur:", pg.locator(".tuner-note").text_content(), "|", pg.locator(".tuner .muted").text_content())
+    pg.mouse.up(); pg.wait_for_timeout(200)
+    print("relâchée -> classe:", d3.get_attribute("class"), "| toujours en pause:", pg.locator(".phase").text_content())
+    print("errors:", errs); b.close()

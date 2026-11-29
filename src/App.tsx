@@ -207,6 +207,24 @@ export function App() {
     });
   }, []);
 
+  // ---------- Clavier jouable ----------
+  const [heldKeys, setHeldKeys] = useState<Set<number>>(new Set());
+  /** Dernière touche jouée : devient la cible de l'accordeur quand l'exercice ne tourne pas. */
+  const [practiceTarget, setPracticeTarget] = useState<number | null>(null);
+  const pressKey = (m: number) => {
+    setPracticeTarget(m);
+    setHeldKeys((s) => new Set(s).add(m));
+    const stop = player.holdKey(m);
+    return () => {
+      stop();
+      setHeldKeys((s) => {
+        const next = new Set(s);
+        next.delete(m);
+        return next;
+      });
+    };
+  };
+
   const setBpm = (v: number) => setPref("bpm", Math.max(40, Math.min(200, Math.round(v))));
 
   // ---------- Raccourcis clavier ----------
@@ -357,7 +375,10 @@ export function App() {
   const asKey = (m: number) => noteName(m, notation, accidental, m);
 
   // Cible de l'accordeur décalée de la latence : on compare la voix à la note qu'elle est censée chanter.
-  const target = micOn ? timelineRef.current.targetAt(performance.now()) : null;
+  // Hors lecture, la cible est la dernière touche jouée au clavier (travail d'une note isolée).
+  const target = micOn
+    ? (timelineRef.current.targetAt(performance.now()) ?? (playState !== "playing" ? practiceTarget : null))
+    : null;
   const sungRounded = sungMidi !== null ? Math.round(sungMidi) : null;
   const cents = sungMidi !== null && target !== null ? Math.round((sungMidi - target) * 100) : null;
   const realBpm = Math.round(prefs.bpm * prefs.speed);
@@ -544,45 +565,41 @@ export function App() {
             })}
           </ol>
 
-          <div className={"feedback" + (lastGrade ? " v-" + lastGrade.grade.verdict : "")}>
-            {micOn ? (
-              <>
-                <span className="feedback-text">
-                  {lastGrade
-                    ? describeGrade(lastGrade.grade, lastGrade.target)
-                    : "Micro actif : chantez avec le piano, chaque note sera évaluée."}
+          {/* Micro actif : le bandeau ne sert qu'à afficher le dernier verdict. */}
+          {micOn && lastGrade && (
+            <div className={"feedback v-" + lastGrade.grade.verdict}>
+              <span className="feedback-text">{describeGrade(lastGrade.grade, lastGrade.target)}</span>
+              {repScores[rep] !== null && (
+                <span className="feedback-score">
+                  {asKey(root)} : {repScores[rep]} %
                 </span>
-                {repScores[rep] !== null && (
-                  <span className="feedback-score">
-                    {asKey(root)} : {repScores[rep]} %
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="feedback-text muted">
-                  Activez le micro pour savoir, note par note, si vous chantez juste.
-                </span>
-                <button type="button" className="chip-btn" onClick={toggleMic}>
-                  <MicIcon />
-                  Activer le micro
-                </button>
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          )}
+          {!micOn && (
+            <div className="feedback">
+              <span className="feedback-text muted">
+                Activez le micro pour savoir, note par note, si vous chantez juste.
+              </span>
+              <button type="button" className="chip-btn" onClick={toggleMic}>
+                <MicIcon />
+                Activer le micro
+              </button>
+            </div>
+          )}
 
           {micHelpBox}
 
           <Piano
             low={pianoLow}
             high={pianoHigh}
-            active={activeKeys}
+            active={heldKeys.size ? new Set([...activeKeys, ...heldKeys]) : activeKeys}
             root={root}
             sung={micOn ? sungRounded : null}
             span={[root + range.min, root + range.max]}
             notation={notation}
             accidental={accidental}
-            onKey={(m) => player.preview(m)}
+            onPress={pressKey}
           />
 
           <div className="transport">

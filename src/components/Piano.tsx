@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { isBlack, noteName, pitchClass, type Accidental, type Notation } from "../lib/notes";
 
 interface Props {
@@ -12,10 +13,32 @@ interface Props {
   span: [number, number] | null;
   notation: Notation;
   accidental: Accidental;
-  onKey: (midi: number) => void;
+  /** Appui sur une touche : démarre le son, renvoie la fonction qui le coupe. */
+  onPress: (midi: number) => () => void;
 }
 
-export function Piano({ low, high, active, root, sung, span, notation, accidental, onKey }: Props) {
+export function Piano({ low, high, active, root, sung, span, notation, accidental, onPress }: Props) {
+  // Une note par doigt / pointeur, relâchée au lever.
+  const pressed = useRef(new Map<number, () => void>());
+  const keyHandlers = (m: number) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      pressed.current.get(e.pointerId)?.();
+      pressed.current.set(e.pointerId, onPress(m));
+    },
+    onPointerUp: (e: React.PointerEvent) => release(e.pointerId),
+    onPointerCancel: (e: React.PointerEvent) => release(e.pointerId),
+    onPointerLeave: (e: React.PointerEvent) => release(e.pointerId),
+    // Clavier d'ordinateur (Entrée / Espace sur une touche focalisée) : note brève.
+    onClick: (e: React.MouseEvent) => {
+      if (e.detail === 0) window.setTimeout(onPress(m), 600);
+    },
+  });
+  const release = (id: number) => {
+    pressed.current.get(id)?.();
+    pressed.current.delete(id);
+  };
+
   // Le clavier commence sur un Do et finit sur un Si.
   const first = low - pitchClass(low);
   const last = high + (11 - pitchClass(high));
@@ -46,7 +69,7 @@ export function Piano({ low, high, active, root, sung, span, notation, accidenta
             type="button"
             className={cls(m)}
             style={{ width: `${w}%` }}
-            onClick={() => onKey(m)}
+            {...keyHandlers(m)}
             aria-label={noteName(m, notation, accidental)}
           >
             {(pitchClass(m) === 0 || m === root || active.has(m)) && <span className="key-label">{label(m)}</span>}
@@ -59,7 +82,7 @@ export function Piano({ low, high, active, root, sung, span, notation, accidenta
               type="button"
               className={cls(m + 1)}
               style={{ left: `${(i + 1) * w - w * 0.3}%`, width: `${w * 0.6}%` }}
-              onClick={() => onKey(m + 1)}
+              {...keyHandlers(m + 1)}
               aria-label={noteName(m + 1, notation, accidental)}
             >
               {(active.has(m + 1) || m + 1 === root) && <span className="key-label">{label(m + 1)}</span>}
