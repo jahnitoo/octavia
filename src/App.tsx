@@ -3,6 +3,7 @@ import { getMicPermission, listInputs, Mic, MicError, type MicErrorCode } from "
 import { Player, type PlayState, type PlayerSettings } from "./audio/player";
 import { LatencyTest, type TestKind } from "./components/LatencyTest";
 import { Piano } from "./components/Piano";
+import { PianoRoll, type TracePoint } from "./components/PianoRoll";
 import { ReportScreen } from "./components/ReportScreen";
 import {
   buildRoots,
@@ -84,7 +85,6 @@ export function App() {
 
   // ---------- Évaluation ----------
   const [grades, setGrades] = useState<Record<number, (Grade | undefined)[]>>({});
-  const [lastGrade, setLastGrade] = useState<{ grade: Grade; target: number } | null>(null);
   const micOnRef = useRef(false);
   const tol = TOLERANCES[prefs.strictness] ?? TOLERANCES.souple;
   // Lu depuis les callbacks audio : une ref évite de capturer une valeur périmée.
@@ -93,6 +93,10 @@ export function App() {
   const latRef = useRef(prefs.latencyMs);
   latRef.current = prefs.latencyMs;
   const timelineRef = useRef(new CaptureTimeline());
+  /** Courbe de la voix pour le piano-roll, rattachée à une répétition. */
+  const traceRef = useRef<{ rep: number; pts: TracePoint[] }>({ rep: -1, pts: [] });
+  const exerciseRef = useRef(exercise);
+  exerciseRef.current = exercise;
   /** Instant de remise à zéro de chaque répétition : une fenêtre plus ancienne n'y écrit plus. */
   const repResetRef = useRef<Record<number, number>>({});
 
@@ -106,11 +110,9 @@ export function App() {
       arr[w.idx] = grade;
       return { ...prev, [w.rep]: arr };
     });
-    setLastGrade({ grade, target: w.target });
   };
   const resetScore = () => {
     setGrades({});
-    setLastGrade(null);
   };
 
   if (!playerRef.current) playerRef.current = new Player(settings);
@@ -137,7 +139,9 @@ export function App() {
         }
         case "note":
           if (micOnRef.current && ev.noteIndex !== undefined) {
-            timelineRef.current.open(ev.repIndex, ev.noteIndex, ev.midi!, performance.now(), latRef.current);
+            const n = exercise.notes[ev.noteIndex];
+            const expectedMs = n ? (n.d * exercise.articulation * 60000) / (prefs.bpm * prefs.speed) : 300;
+            timelineRef.current.open(ev.repIndex, ev.noteIndex, ev.midi!, performance.now(), latRef.current, expectedMs);
           }
           setInChord(false);
           setNoteIdx(ev.noteIndex ?? null);
@@ -189,6 +193,7 @@ export function App() {
       setNoteIdx(null);
       setActiveKeys(new Set());
       timelineRef.current.clearWindows();
+      traceRef.current = { rep: -1, pts: [] };
       if (player.state === "playing") player.jump(target);
       else if (player.state === "paused") player.stop();
     },
@@ -198,6 +203,7 @@ export function App() {
   const stopAll = useCallback(() => {
     player.stop();
     timelineRef.current.clearWindows();
+    traceRef.current = { rep: -1, pts: [] };
     setRep(0);
     setNoteIdx(null);
     setActiveKeys(new Set());
@@ -306,6 +312,20 @@ export function App() {
         }
         const midi = freqToMidi(freq);
         timelineRef.current.push(t, midi);
+        // Piano-roll : on place la voix dans la note qu'elle est censée chanter (latence comprise).
+        const hit = timelineRef.current.windowAt(t);
+        if (hit) {
+          const ex = exerciseRef.current;
+          const note = ex.notes[hit.w.idx];
+          // Au-delà de 9 demi-tons de la cible, c'est un raté de détection (souvent au changement de note) : on ne le trace pas.
+          if (note && Math.abs(midi - hit.w.target) <= 9) {
+            if (traceRef.current.rep !== hit.w.rep) traceRef.current = { rep: hit.w.rep, pts: [] };
+            let start = 0;
+            for (let i = 0; i < hit.w.idx; i++) start += ex.notes[i].d;
+            const beat = start + Math.min(1, hit.progress) * note.d * ex.articulation;
+            traceRef.current.pts.push({ beat, midi, idx: hit.w.idx });
+          }
+        }
         // Médiane glissante sur 5 trames pour stabiliser l'accordeur.
         const buf = smoothRef.current;
         buf.push(midi);
@@ -426,18 +446,6 @@ export function App() {
         return `${inKey(t)} : je ne vous ai pas entendu`;
     }
   };
-  const gradeMark = (g: Grade) =>
-    g.verdict === "good"
-      ? "✓"
-      : g.verdict === "octave"
-        ? g.dir > 0
-          ? "8va"
-          : "8vb"
-        : g.verdict === "missed"
-          ? "·"
-          : g.dir > 0
-            ? "↑"
-            : "↓";
 
   const pianoLow = Math.min(prefs.start, ...roots) - 2;
   const pianoHigh = Math.max(prefs.top, roots[roots.length - 1] + range.max) + 2;
@@ -449,6 +457,11 @@ export function App() {
     setPrefs((p) => ({ ...p, voiceId: id, start: v.low, top: v.high }));
     goTo(0);
   };
+  const cycleExercise = (dir: number) => {
+    const list = [...EXERCISES.map((e) => e.id), "custom"];
+    const k = list.indexOf(exercise.id);
+    chooseExercise(list[(k + dir + list.length) % list.length]);
+  };
   const chooseExercise = (id: string) => {
     const ex = EXERCISES.find((x) => x.id === id);
     setPrefs((p) => ({ ...p, exerciseId: id, bpm: ex ? ex.bpm : p.bpm }));
@@ -459,11 +472,15 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-            <rect x="2" y="18" width="5" height="12" rx="1.5" fill="var(--accent)" />
-            <rect x="9" y="13" width="5" height="17" rx="1.5" fill="var(--accent)" opacity=".8" />
-            <rect x="16" y="8" width="5" height="22" rx="1.5" fill="var(--accent)" opacity=".6" />
-            <rect x="23" y="2" width="5" height="28" rx="1.5" fill="var(--hot)" />
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path
+              d="M2 12h3l2-6 3 12 3-9 2 5 2-2h5"
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
           <span>Octavia</span>
           <span className="version" title={`Commit ${__COMMIT__}`}>
@@ -524,85 +541,87 @@ export function App() {
 
         {/* ----- Scène ----- */}
         <section className="stage" aria-live="polite">
-          <div className="stage-head">
-            <div>
-              <p className="eyebrow">{exercise.family}</p>
-              <h1>{exercise.name}</h1>
-            </div>
-            <span className={"phase " + playState + (inChord ? " chord" : "")}>{phaseLabel}</span>
+          <div className="preset">
+            <button type="button" className="preset-arrow" onClick={() => cycleExercise(-1)} aria-label="Exercice précédent">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
+            <h1>{exercise.name}</h1>
+            <button type="button" className="preset-arrow" onClick={() => cycleExercise(1)} aria-label="Exercice suivant">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
           </div>
 
-          <div className="key-display">
+          <PianoRoll
+            notes={exercise.notes}
+            articulation={exercise.articulation}
+            root={root}
+            current={noteIdx}
+            grades={repGrades}
+            trace={micOn && traceRef.current.rep === rep ? traceRef.current.pts : []}
+            name={inKey}
+            describe={describeGrade}
+            phase={phaseLabel}
+            phaseClass={playState + (inChord ? " chord" : "")}
+          />
+
+          <div className="key-row">
             <div className="key-main">
               <span className="key-caption">Tonalité</span>
               <span className="key-big">{asKey(root)}</span>
-              <span className="key-sub">
-                {exercise.mode === "major" ? "majeur" : "mineur"} · {inKey(root + range.min)} → {inKey(root + range.max)}
-              </span>
             </div>
-            <div className="key-meta">
-              <div>
-                <span className="key-caption">Répétition</span>
-                <span className="meta-num">
-                  {rep + 1}
-                  <small> / {roots.length}</small>
+            <div className="tiles">
+              <div className="tile">
+                <span className="key-caption">Rép.</span>
+                <span className="tile-val">
+                  {rep + 1}/{roots.length}
                 </span>
               </div>
-              <div>
+              <div className="tile">
                 <span className="key-caption">Suivante</span>
-                <span className="meta-num">{rep + 1 < roots.length ? asKey(roots[rep + 1]) : "—"}</span>
+                <span className="tile-val">{rep + 1 < roots.length ? asKey(roots[rep + 1]) : "—"}</span>
               </div>
-              <div>
-                <span className="key-caption">Tempo réel</span>
-                <span className="meta-num">
-                  {realBpm}
-                  <small> BPM</small>
-                </span>
+              <div className="tile">
+                <span className="key-caption">BPM</span>
+                <span className="tile-val">{realBpm}</span>
               </div>
             </div>
           </div>
 
-          <ol className="pattern" aria-label="Notes de l’exercice">
-            {exercise.notes.map((n, i) => {
-              const midi = root + n.s;
-              const state = noteIdx === i ? "now" : noteIdx !== null && i < noteIdx ? "done" : "";
-              const g = repGrades[i];
-              return (
-                <li
-                  key={i}
-                  className={"pnote " + state + (g ? " g-" + g.verdict : "")}
-                  title={g ? describeGrade(g, midi) : undefined}
-                  style={{ "--h": (n.s - range.min) / Math.max(1, range.max - range.min) } as React.CSSProperties}
-                >
-                  <span className="pnote-name">{inKey(midi)}</span>
-                  <span className="pnote-deg">{n.deg}</span>
-                  {micOn && <span className="pnote-mark">{g ? gradeMark(g) : ""}</span>}
-                </li>
-              );
-            })}
-          </ol>
-
-          {/* Micro actif : le bandeau ne sert qu'à afficher le dernier verdict. */}
-          {micOn && lastGrade && (
-            <div className={"feedback v-" + lastGrade.grade.verdict}>
-              <span className="feedback-text">{describeGrade(lastGrade.grade, lastGrade.target)}</span>
-              {repScores[rep] !== null && (
-                <span className="feedback-score">
-                  {asKey(root)} : {repScores[rep]} %
+          {micOn ? (
+            <div className="meter-led">
+              <div className="meter-led-head">
+                <span className="key-caption">Justesse</span>
+                <span className={"meter-led-val " + (cents === null ? "" : Math.abs(cents) <= tol.good ? "good" : Math.abs(cents) <= tol.near ? "near" : "off")}>
+                  {sungRounded === null
+                    ? "Chantez…"
+                    : cents === null
+                      ? inKey(sungRounded)
+                      : `${inKey(sungRounded)} · ${cents > 0 ? "+" : ""}${cents} cents`}
                 </span>
-              )}
+              </div>
+              <div className="led-row" aria-hidden="true">
+                {Array.from({ length: 21 }, (_, k) => {
+                  const segCents = (k - 10) * 5;
+                  const on = cents !== null && Math.abs(Math.max(-50, Math.min(50, cents)) - segCents) <= 5;
+                  const zone = Math.abs(segCents) <= tol.good ? "good" : Math.abs(segCents) <= tol.near ? "near" : "off";
+                  return <span key={k} className={"led" + (on ? " on " + zone : "")} />;
+                })}
+              </div>
+              <div className="led-scale" aria-hidden="true">
+                <span>−50</span>
+                <span>0</span>
+                <span>+50</span>
+              </div>
             </div>
-          )}
-          {!micOn && (
-            <div className="feedback">
-              <span className="feedback-text muted">
-                Activez le micro pour savoir, note par note, si vous chantez juste.
-              </span>
-              <button type="button" className="chip-btn" onClick={toggleMic}>
-                <MicIcon />
-                Activer le micro
-              </button>
-            </div>
+          ) : (
+            <button type="button" className="mic-cta" onClick={toggleMic}>
+              <MicIcon />
+              Activer le micro pour voir votre voix
+            </button>
           )}
 
           {micHelpBox}
@@ -629,8 +648,8 @@ export function App() {
                 aria-label="Demi-ton précédent"
                 title="Demi-ton précédent (←)"
               >
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path d="M6 5h2v14H6zM20 5v14L9.5 12z" fill="currentColor" />
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M7 5v14M19 5l-9 7 9 7z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                 </svg>
               </button>
               <button
@@ -641,11 +660,11 @@ export function App() {
                 title="Lecture / pause (Espace)"
               >
                 {playState === "playing" ? (
-                  <svg viewBox="0 0 24 24" width="30" height="30">
+                  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
                     <path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor" />
                   </svg>
                 ) : (
-                  <svg viewBox="0 0 24 24" width="30" height="30">
+                  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
                     <path d="M7 4v16l13-8z" fill="currentColor" />
                   </svg>
                 )}
@@ -658,8 +677,8 @@ export function App() {
                 aria-label="Demi-ton suivant"
                 title="Demi-ton suivant (→)"
               >
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path d="M16 5h2v14h-2zM4 5v14l10.5-7z" fill="currentColor" />
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M17 5v14M5 5l9 7-9 7z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                 </svg>
               </button>
               <button
@@ -670,30 +689,28 @@ export function App() {
                 aria-label="Arrêter"
                 title="Arrêter"
               >
-                <svg viewBox="0 0 24 24" width="20" height="20">
-                  <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
                 </svg>
               </button>
+            </div>
+            <div className="transport-pills">
               <button
                 type="button"
-                className={"chip-btn" + (prefs.loop ? " on" : "")}
+                className={"pill accent" + (prefs.loop ? " on" : "")}
                 onClick={() => setPref("loop", !prefs.loop)}
                 aria-pressed={prefs.loop}
                 title="Répéter la même tonalité (L)"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor" />
-                </svg>
                 Rester sur {inKey(root)}
               </button>
-              <button type="button" className="chip-btn" onClick={restart} title="Repartir de la première tonalité">
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor" />
-                </svg>
+              <button type="button" className="pill" onClick={restart} title="Repartir de la première tonalité">
                 Recommencer
               </button>
             </div>
+          </div>
 
+          <div className="speed-row">
             <div className="speed" role="group" aria-label="Vitesse de lecture">
               <div className="speed-head">
                 <span className="key-caption">Vitesse</span>
@@ -1096,29 +1113,6 @@ export function App() {
                     Remettre le score à zéro
                   </button>
                 </div>
-              </div>
-            )}
-            {micOn && (
-              <div className="tuner">
-                <span className="tuner-note">{sungRounded !== null ? inKey(sungRounded) : "…"}</span>
-                <span className="muted small">
-                  {target === null
-                    ? "Note chantée"
-                    : cents === null
-                      ? `Cible ${inKey(target)}`
-                      : `Cible ${inKey(target)} · ${cents > 0 ? "+" : ""}${cents} cents`}
-                </span>
-                {cents !== null && (
-                  <div className="meter" aria-hidden="true">
-                    <span className="meter-mid" />
-                    <span
-                      className={
-                        "meter-needle" + (Math.abs(cents) <= tol.good ? " good" : Math.abs(cents) <= tol.near ? " near" : " off")
-                      }
-                      style={{ left: `${50 + Math.max(-50, Math.min(50, cents / 2))}%` }}
-                    />
-                  </div>
-                )}
               </div>
             )}
           </section>

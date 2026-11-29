@@ -18,6 +18,8 @@ export interface NoteWindow {
   start: number;
   end: number | null;
   createdAt: number;
+  /** Durée prévue (ms) tant que la fin n'est pas connue : sert à placer la voix dans le piano-roll. */
+  expectedMs: number;
 }
 
 /** Latence max réglable dans l'UI. */
@@ -38,9 +40,9 @@ export class CaptureTimeline {
   }
 
   /** La note vient de partir du moteur : sa fenêtre s'ouvrira dans `latencyMs`. */
-  open(rep: number, idx: number, target: number, now: number, latencyMs: number): void {
+  open(rep: number, idx: number, target: number, now: number, latencyMs: number, expectedMs: number): void {
     this.windows = this.windows.filter((w) => now - w.createdAt < STALE_WINDOW_MS);
-    this.windows.push({ rep, idx, target, start: now + latencyMs, end: null, createdAt: now });
+    this.windows.push({ rep, idx, target, start: now + latencyMs, end: null, createdAt: now, expectedMs });
   }
 
   /** Fin de la note côté moteur. Renvoie la fenêtre fermée, à évaluer une fois `end` passé. */
@@ -61,6 +63,16 @@ export class CaptureTimeline {
     this.windows = this.windows.filter((x) => x !== w);
     const end = w.end ?? Infinity;
     return this.samples.filter((s) => s.t >= w.start && s.t <= end).map((s) => s.midi);
+  }
+
+  /** Fenêtre active à l'instant `t` et avancement dans la note (0 à 1), latence incluse. */
+  windowAt(t: number): { w: NoteWindow; progress: number } | null {
+    for (let i = this.windows.length - 1; i >= 0; i--) {
+      const w = this.windows[i];
+      const end = w.end ?? w.start + w.expectedMs;
+      if (t >= w.start && t <= end) return { w, progress: (t - w.start) / Math.max(1, end - w.start) };
+    }
+    return null;
   }
 
   /** Note attendue à l'instant `now`, latence incluse (pour l'accordeur). */
