@@ -21,6 +21,7 @@ import { gradeNote, scoreOf, STRICTNESS_LABELS, TOLERANCES, type Grade } from ".
 import { micHelp } from "./lib/micHelp";
 import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
 import { loadPrefs, savePrefs, type Prefs } from "./lib/prefs";
+import { useWakeLock } from "./lib/wakeLock";
 import { buildReport, loadHistory, saveHistory, type HistoryEntry } from "./lib/report";
 
 /** Notes proposées dans les listes "Première tonalité" / "Note la plus haute" (C2 à C6). */
@@ -360,6 +361,10 @@ export function App() {
     if (kind === "voice" && !micOn) startMic(deviceId || undefined);
     setTest(kind);
   };
+
+  // Écran maintenu allumé tant qu'un exercice tourne ou que le micro écoute.
+  const sessionActive = playState === "playing" || micOn;
+  const wake = useWakeLock(prefs.keepAwake && sessionActive);
 
   const toggleMic = () => (micOn ? stopMic() : startMic(deviceId || undefined));
   useEffect(() => () => micRef.current?.stop(), []);
@@ -1136,7 +1141,29 @@ export function App() {
           </p>
 
           <section className="panel">
-            <h3 className="eyebrow">Affichage des notes</h3>
+            <h3 className="eyebrow">Affichage</h3>
+            <div className="setting">
+              <label className="check">
+                <input
+                  id="keep-awake"
+                  type="checkbox"
+                  checked={prefs.keepAwake}
+                  onChange={(e) => setPref("keepAwake", e.target.checked)}
+                />
+                Garder l’écran allumé pendant les séances
+              </label>
+              <span className="setting-help">
+                {wake === "unsupported"
+                  ? "Non pris en charge par ce navigateur."
+                  : !prefs.keepAwake
+                    ? "L’écran peut se mettre en veille : sur téléphone, le micro se coupe alors."
+                    : wake === "on"
+                      ? "Écran maintenu allumé en ce moment."
+                      : "S’active pendant la lecture ou quand le micro écoute."}
+              </span>
+            </div>
+            <div className="setting">
+              <span className="setting-title">Notation des notes</span>
               <label className="field">
                 <span>Notation</span>
                 <select id="notation" value={notation} onChange={(e) => setPref("notation", e.target.value as Notation)}>
@@ -1159,8 +1186,8 @@ export function App() {
                   <option value="flat">Bémols ♭</option>
                 </select>
               </label>
+            </div>
           </section>
-
         </aside>
       </main>
 

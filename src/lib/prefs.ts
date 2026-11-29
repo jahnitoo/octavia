@@ -31,6 +31,8 @@ export interface Prefs {
   /** Retour de sa voix dans le casque (mode casque uniquement). */
   monitor: boolean;
   monitorVolume: number;
+  /** Empêcher la mise en veille de l'écran pendant une séance. */
+  keepAwake: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -55,6 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   avOffsetMs: 0,
   monitor: false,
   monitorVolume: 0.6,
+  keepAwake: true,
 };
 
 // Clé historique (nom de code Octavia) gardée telle quelle : la changer effacerait les réglages enregistrés.
