@@ -1791,3 +1791,17 @@ a.pill {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* La gélule de réécoute garde sa taille quel que soit son libellé. */
+.pill.take {
+  min-width: 118px;
+  justify-content: center;
+  text-align: center;
+}
+.pill:disabled {
+  opacity: 0.35;
+}
+/* Même hauteur que la barre de justesse : activer le micro ne décale pas la suite. */
+.mic-cta {
+  min-height: 48px;
+}

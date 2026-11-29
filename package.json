@@ -1,7 +1,7 @@
 {
   "name": "holy-pitch",
   "private": true,
-  "version": "0.17.1",
+  "version": "0.17.2",
   "type": "module",
   "description": "Holy Pitch! : entraînement vocal (vocalises transposées, piano de référence, justesse au micro)",
   "scripts": {

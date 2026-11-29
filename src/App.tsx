@@ -771,11 +771,16 @@ export function App() {
               <button type="button" className="pill" onClick={restart} title="Repartir de la première tonalité">
                 Recommencer
               </button>
-              {takeUrl && playState !== "playing" && (
-                <button type="button" className={"pill take" + (replaying ? " on" : "")} onClick={toggleReplay}>
-                  {replaying ? "Arrêter l’écoute" : "Réécouter"}
-                </button>
-              )}
+              {/* Toujours à la même place : grisée sans prise ou pendant la lecture, pour ne pas faire bouger les autres. */}
+              <button
+                type="button"
+                className={"pill take" + (replaying ? " on" : "")}
+                onClick={toggleReplay}
+                disabled={!takeUrl || playState === "playing"}
+                title={takeUrl ? "Réécouter la dernière prise" : "Activez le micro et lancez un exercice pour enregistrer une prise"}
+              >
+                {replaying ? "■ Stop" : "▶ Réécouter"}
+              </button>
             </div>
           </div>
 
