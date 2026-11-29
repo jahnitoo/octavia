@@ -230,7 +230,7 @@ button:disabled {
 }
 .stage-head h1 {
   margin: 2px 0 4px;
-  font: 700 26px/1.15 var(--font-display);
+  font: 700 20px/1.2 var(--font-display);
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -272,7 +272,7 @@ button:disabled {
   color: var(--muted);
 }
 .key-big {
-  font: 800 clamp(64px, 11vw, 128px)/0.95 var(--font-display);
+  font: 800 clamp(48px, 7vw, 88px)/0.95 var(--font-display);
   letter-spacing: -0.04em;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
@@ -293,7 +293,7 @@ button:disabled {
   gap: 2px;
 }
 .meta-num {
-  font: 700 26px/1.1 var(--font-display);
+  font: 700 22px/1.1 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 .meta-num small {
@@ -908,4 +908,124 @@ kbd {
 /* Un doigt qui fait défiler la page ne doit pas embarquer les curseurs restants. */
 input[type="range"] {
   touch-action: pan-y;
+}
+
+/* ---------- Téléphone : tout jusqu'au bouton lecture doit tenir sans scroller ---------- */
+@media (max-width: 760px) {
+  .app {
+    padding-block: 4px 24px;
+  }
+  .topbar {
+    padding-block: 6px 8px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .brand svg {
+    width: 22px;
+    height: 22px;
+  }
+  .stage {
+    padding: 12px;
+    gap: 10px;
+  }
+  .stage-head {
+    align-items: center;
+  }
+  .stage-head .eyebrow {
+    display: none;
+  }
+  .stage-head h1 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .phase {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .key-display {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+  }
+  .key-main .key-caption {
+    display: none;
+  }
+  .key-big {
+    font-size: 40px;
+  }
+  .key-sub {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .key-meta {
+    gap: 14px;
+    flex-wrap: nowrap;
+  }
+  .key-meta .key-caption {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  .meta-num {
+    font-size: 17px;
+  }
+  .meta-num small {
+    font-size: 11px;
+  }
+  .pattern {
+    gap: 3px;
+    min-height: 0;
+  }
+  .pnote {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 5px 1px;
+    gap: 2px;
+    margin-bottom: calc(var(--h) * 16px);
+    border-radius: 6px;
+  }
+  .pnote-name {
+    font-size: 10px;
+    letter-spacing: -0.03em;
+  }
+  .pnote-deg {
+    font-size: 9px;
+  }
+  .feedback {
+    min-height: 0;
+    padding: 6px 10px;
+  }
+  .feedback-text {
+    font-size: 12px;
+  }
+  /* Micro coupé : le bouton suffit. */
+  .feedback-text.muted {
+    display: none;
+  }
+  .piano {
+    height: 92px;
+  }
+  .key-label {
+    margin-bottom: 5px;
+  }
+  .transport {
+    gap: 12px;
+    padding-top: 0;
+  }
+  .transport-buttons {
+    gap: 6px;
+  }
+  .play-btn {
+    width: 54px;
+    height: 54px;
+  }
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .transport-buttons .chip-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
 }

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { isBlack, noteName, pitchClass, type Accidental, type Notation } from "../lib/notes";
 
 interface Props {
@@ -18,6 +18,21 @@ interface Props {
 }
 
 export function Piano({ low, high, active, root, sung, span, notation, accidental, onPress }: Props) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const spanLow = span?.[0];
+  const spanHigh = span?.[1];
+  // Clavier plus large que l'écran (téléphone) : on garde la zone de l'exercice visible.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || el.scrollWidth <= el.clientWidth || spanLow === undefined || spanHigh === undefined) return;
+    const keys = el.querySelectorAll<HTMLElement>(".key.span");
+    if (!keys.length) return;
+    const first = keys[0].offsetLeft;
+    const lastKey = keys[keys.length - 1];
+    const center = (first + lastKey.offsetLeft + lastKey.offsetWidth) / 2;
+    el.scrollTo({ left: center - el.clientWidth / 2, behavior: "smooth" });
+  }, [spanLow, spanHigh]);
+
   // Une note par doigt / pointeur, relâchée au lever.
   const pressed = useRef(new Map<number, () => void>());
   const keyHandlers = (m: number) => ({
@@ -61,7 +76,7 @@ export function Piano({ low, high, active, root, sung, span, notation, accidenta
   const label = (m: number) => noteName(m, notation, accidental, root ?? m);
 
   return (
-    <div className="piano-scroll">
+    <div className="piano-scroll" ref={scroller}>
       <div className="piano" style={{ minWidth: whites.length * 22 }} role="group" aria-label="Clavier">
         {whites.map((m) => (
           <button
