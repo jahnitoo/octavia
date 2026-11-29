@@ -1280,8 +1280,7 @@ input[type="range"] {
   gap: 8px;
   flex-wrap: wrap;
 }
-.report-actions .link-btn {
-  align-self: center;
+.report-actions .detail-toggle {
   margin-left: auto;
 }
 .report-detail {

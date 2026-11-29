@@ -111,7 +111,7 @@ export function ReportScreen({ exerciseName, report, history, keyName, onDrillKe
             Fermer
           </button>
           {bars.length > 0 && (
-            <button type="button" className="link-btn" onClick={() => setDetail((d) => !d)} aria-expanded={detail}>
+            <button type="button" className="chip-btn detail-toggle" onClick={() => setDetail((d) => !d)} aria-expanded={detail}>
               {detail ? "Masquer le détail" : "Voir le détail"}
             </button>
           )}
