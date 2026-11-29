@@ -644,19 +644,34 @@ export function App() {
           />
 
           <div className="transport">
+            {/* Lecture pile au centre : arrêt et précédent à gauche, suivant à droite. */}
             <div className="transport-buttons">
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => goTo(rep - 1)}
-                disabled={rep === 0}
-                aria-label="Demi-ton précédent"
-                title="Demi-ton précédent (←)"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <path d="M7 5v14M19 5l-9 7 9 7z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-                </svg>
-              </button>
+              <div className="transport-side left">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={stopAll}
+                  disabled={playState === "idle"}
+                  aria-label="Arrêter"
+                  title="Arrêter"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                    <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => goTo(rep - 1)}
+                  disabled={rep === 0}
+                  aria-label="Demi-ton précédent"
+                  title="Demi-ton précédent (←)"
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M7 5v14M19 5l-9 7 9 7z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              </div>
               <button
                 type="button"
                 className="play-btn"
@@ -674,30 +689,20 @@ export function App() {
                   </svg>
                 )}
               </button>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => goTo(rep + 1)}
-                disabled={rep >= roots.length - 1}
-                aria-label="Demi-ton suivant"
-                title="Demi-ton suivant (→)"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <path d="M17 5v14M5 5l9 7-9 7z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={stopAll}
-                disabled={playState === "idle"}
-                aria-label="Arrêter"
-                title="Arrêter"
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
-                </svg>
-              </button>
+              <div className="transport-side right">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => goTo(rep + 1)}
+                  disabled={rep >= roots.length - 1}
+                  aria-label="Demi-ton suivant"
+                  title="Demi-ton suivant (→)"
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M17 5v14M5 5l9 7-9 7z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div className="transport-pills">
               <button

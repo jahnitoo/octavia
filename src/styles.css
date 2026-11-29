@@ -1682,3 +1682,30 @@ input[type="range"] {
   margin-top: 0;
   padding-top: 16px;
 }
+
+/* Transport centré : le bouton lecture sur l'axe, les pastilles dessous. */
+.transport {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.transport-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.transport-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.transport-side.left {
+  justify-content: flex-end;
+}
+.transport-side.right {
+  justify-content: flex-start;
+}
+.transport-pills {
+  justify-content: center;
+}
