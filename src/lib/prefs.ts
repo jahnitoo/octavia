@@ -1,0 +1,60 @@
+// Préférences utilisateur persistées dans localStorage.
+import type { Timbre } from "../audio/synth";
+import type { Direction, Mode } from "./exercises";
+import type { Accidental, Notation } from "./notes";
+
+export interface Prefs {
+  exerciseId: string;
+  voiceId: string;
+  start: number;
+  top: number;
+  direction: Direction;
+  bpm: number;
+  speed: number;
+  introChord: boolean;
+  loop: boolean;
+  notation: Notation;
+  accidental: Accidental;
+  timbre: Timbre;
+  volume: number;
+  customPattern: string;
+  customMode: Mode;
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  exerciseId: "five-major",
+  voiceId: "tenor",
+  start: 48,
+  top: 69,
+  direction: "updown",
+  bpm: 96,
+  speed: 1,
+  introChord: true,
+  loop: false,
+  notation: "en",
+  accidental: "auto",
+  timbre: "piano",
+  volume: 0.8,
+  customPattern: "1 3 5 8 5 3 1:3",
+  customMode: "major",
+};
+
+export const PREFS_KEY = "octavia.prefs.v1";
+
+export function loadPrefs(): Prefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch {
+    /* stockage indisponible */
+  }
+  return DEFAULT_PREFS;
+}
+
+export function savePrefs(p: Prefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+  } catch {
+    /* stockage indisponible */
+  }
+}

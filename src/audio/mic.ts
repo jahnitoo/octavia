@@ -1,0 +1,102 @@
+// Accès micro + boucle d'analyse. Traduit les erreurs navigateur en codes exploitables par l'UI.
+import { detectPitch } from "./pitch";
+
+export type MicErrorCode = "iframe" | "insecure" | "denied" | "system" | "notfound" | "busy" | "unknown";
+
+export class MicError extends Error {
+  constructor(public code: MicErrorCode, public detail = "") {
+    super(code);
+  }
+}
+
+export async function getMicPermission(): Promise<PermissionState | null> {
+  try {
+    return (await navigator.permissions.query({ name: "microphone" as PermissionName })).state;
+  } catch {
+    return null;
+  }
+}
+
+export async function listInputs(): Promise<MediaDeviceInfo[]> {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+  } catch {
+    return [];
+  }
+}
+
+/** freq en Hz (null = rien de chanté), level entre 0 et 1. */
+export type FrameHandler = (freq: number | null, level: number) => void;
+
+export class Mic {
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private raf = 0;
+
+  async start(onFrame: FrameHandler, deviceId?: string): Promise<void> {
+    // Contexte créé tout de suite, dans le geste utilisateur, pour éviter l'autoplay policy.
+    const ctx = new AudioContext();
+    this.ctx = ctx;
+    ctx.resume();
+
+    const inIframe = window.self !== window.top;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      this.stop();
+      throw new MicError(inIframe ? "iframe" : "insecure");
+    }
+
+    const device: MediaTrackConstraints = deviceId ? { deviceId: { exact: deviceId } } : {};
+    try {
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: { ...device, echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+        });
+      } catch (e) {
+        const err = e as DOMException;
+        if (err.name !== "OverconstrainedError" && err.name !== "TypeError") throw e;
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? device : true });
+      }
+    } catch (e) {
+      this.stop();
+      const err = e as DOMException;
+      const detail = `${err.name}${err.message ? " : " + err.message : ""}`;
+      if (inIframe && err.name === "NotAllowedError") throw new MicError("iframe", detail);
+      if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+        throw new MicError(/system/i.test(err.message) ? "system" : "denied", detail);
+      }
+      if (err.name === "NotFoundError" || err.name === "OverconstrainedError") throw new MicError("notfound", detail);
+      if (err.name === "NotReadableError" || err.name === "AbortError") throw new MicError("busy", detail);
+      throw new MicError("unknown", detail);
+    }
+
+    await ctx.resume().catch(() => {});
+    const source = ctx.createMediaStreamSource(this.stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    const sampleRate = ctx.sampleRate;
+
+    const loop = () => {
+      if (ctx.state === "suspended") ctx.resume();
+      analyser.getFloatTimeDomainData(buf);
+      let peak = 0;
+      for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i]));
+      onFrame(detectPitch(buf, sampleRate), Math.min(1, peak * 2.5));
+      this.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }
+
+  get label(): string {
+    return this.stream?.getAudioTracks()[0]?.label ?? "";
+  }
+
+  stop(): void {
+    cancelAnimationFrame(this.raf);
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.ctx?.close().catch(() => {});
+    this.ctx = null;
+    this.stream = null;
+  }
+}

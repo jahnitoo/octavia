@@ -1,0 +1,921 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getMicPermission, listInputs, Mic, MicError, type MicErrorCode } from "./audio/mic";
+import { Player, type PlayState, type PlayerSettings } from "./audio/player";
+import { Piano } from "./components/Piano";
+import {
+  buildRoots,
+  EXERCISES,
+  exerciseRange,
+  FAMILIES,
+  parsePattern,
+  SPEEDS,
+  speedLabel,
+  VOICES,
+  type Exercise,
+} from "./lib/exercises";
+import { gradeNote, scoreOf, type Grade } from "./lib/grading";
+import { micHelp } from "./lib/micHelp";
+import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
+import { loadPrefs, savePrefs, type Prefs } from "./lib/prefs";
+
+/** Notes proposées dans les listes "Première tonalité" / "Note la plus haute" (C2 à C6). */
+const RANGE_OPTIONS = Array.from({ length: 49 }, (_, i) => 36 + i);
+
+interface Capture {
+  rep: number;
+  idx: number;
+  target: number;
+  samples: number[];
+}
+
+export function App() {
+  // ---------- Préférences ----------
+  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const setPref = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => {
+    setPrefs((p) => ({ ...p, [key]: value }));
+  }, []);
+  useEffect(() => savePrefs(prefs), [prefs]);
+
+  // ---------- Exercice courant et parcours ----------
+  const custom = useMemo(() => parsePattern(prefs.customPattern, prefs.customMode), [prefs.customPattern, prefs.customMode]);
+  const customExercise = useMemo<Exercise>(
+    () => ({
+      id: "custom",
+      name: "Mon exercice",
+      family: "Personnalisé",
+      description: "Votre motif, transposé demi-ton par demi-ton.",
+      mode: prefs.customMode,
+      articulation: 0.92,
+      bpm: prefs.bpm,
+      notes: custom.notes.length ? custom.notes : parsePattern("1", "major").notes,
+    }),
+    [custom, prefs.customMode, prefs.bpm],
+  );
+  const exercise =
+    prefs.exerciseId === "custom" ? customExercise : (EXERCISES.find((e) => e.id === prefs.exerciseId) ?? EXERCISES[0]);
+  const range = exerciseRange(exercise);
+  const roots = useMemo(
+    () => buildRoots(prefs.start, prefs.top, exercise, prefs.direction),
+    [prefs.start, prefs.top, exercise, prefs.direction],
+  );
+  const rangeTooSmall = prefs.top - prefs.start < range.max;
+
+  // ---------- Lecture ----------
+  const playerRef = useRef<Player | null>(null);
+  const [playState, setPlayState] = useState<PlayState>("idle");
+  const [rep, setRep] = useState(0);
+  const [noteIdx, setNoteIdx] = useState<number | null>(null);
+  const [activeKeys, setActiveKeys] = useState<Set<number>>(new Set());
+  const [inChord, setInChord] = useState(false);
+
+  const settings: PlayerSettings = {
+    exercise,
+    roots,
+    bpm: prefs.bpm,
+    speed: prefs.speed,
+    introChord: prefs.introChord,
+    loop: prefs.loop,
+    timbre: prefs.timbre,
+    volume: prefs.volume,
+  };
+
+  // ---------- Évaluation ----------
+  const [grades, setGrades] = useState<Record<number, (Grade | undefined)[]>>({});
+  const [lastGrade, setLastGrade] = useState<{ grade: Grade; target: number } | null>(null);
+  const micOnRef = useRef(false);
+  const captureRef = useRef<Capture | null>(null);
+
+  /** Clôt la note en cours de capture et l'évalue. */
+  const finalizeCapture = () => {
+    const c = captureRef.current;
+    captureRef.current = null;
+    if (!c) return;
+    const grade = gradeNote(c.samples, c.target);
+    setGrades((prev) => {
+      const arr = [...(prev[c.rep] ?? [])];
+      arr[c.idx] = grade;
+      return { ...prev, [c.rep]: arr };
+    });
+    setLastGrade({ grade, target: c.target });
+  };
+  const resetScore = () => {
+    setGrades({});
+    setLastGrade(null);
+  };
+
+  if (!playerRef.current) playerRef.current = new Player(settings);
+  const player = playerRef.current;
+
+  useEffect(() => {
+    player.onState = setPlayState;
+    player.onUi = (ev) => {
+      switch (ev.type) {
+        case "rep":
+          finalizeCapture();
+          if (micOnRef.current) setGrades((g) => ({ ...g, [ev.repIndex]: [] }));
+          setRep(ev.repIndex);
+          setNoteIdx(null);
+          setActiveKeys(new Set());
+          break;
+        case "chord": {
+          const third = exercise.mode === "major" ? 4 : 3;
+          setInChord(true);
+          setActiveKeys(new Set([ev.root - 12, ev.root, ev.root + third, ev.root + 7]));
+          break;
+        }
+        case "note":
+          finalizeCapture();
+          if (micOnRef.current && ev.noteIndex !== undefined) {
+            captureRef.current = { rep: ev.repIndex, idx: ev.noteIndex, target: ev.midi!, samples: [] };
+          }
+          setInChord(false);
+          setNoteIdx(ev.noteIndex ?? null);
+          setActiveKeys(new Set([ev.midi!]));
+          break;
+        case "noteoff":
+          finalizeCapture();
+          setActiveKeys((s) => (s.size ? new Set() : s));
+          break;
+        case "end":
+          finalizeCapture();
+          setNoteIdx(null);
+          setActiveKeys(new Set());
+          setInChord(false);
+          break;
+      }
+    };
+  });
+
+  useEffect(() => () => player.destroy(), [player]);
+
+  useEffect(() => {
+    player.update(settings);
+    if (rep >= roots.length) setRep(Math.max(0, roots.length - 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercise, roots, prefs.bpm, prefs.speed, prefs.introChord, prefs.loop, prefs.timbre, prefs.volume]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => resetScore(), [exercise.id, roots.join()]);
+
+  const togglePlay = useCallback(() => {
+    if (player.state === "playing") player.pause();
+    else if (player.state === "paused") player.play();
+    else player.play(rep);
+  }, [player, rep]);
+
+  const goTo = useCallback(
+    (i: number) => {
+      const target = Math.max(0, Math.min(i, roots.length - 1));
+      setRep(target);
+      setNoteIdx(null);
+      setActiveKeys(new Set());
+      if (player.state === "playing") player.jump(target);
+      else if (player.state === "paused") player.stop();
+    },
+    [player, roots.length],
+  );
+
+  const stopAll = useCallback(() => {
+    player.stop();
+    setRep(0);
+    setNoteIdx(null);
+    setActiveKeys(new Set());
+    setInChord(false);
+  }, [player]);
+
+  const stepSpeed = useCallback((dir: number) => {
+    setPrefs((p) => {
+      const i = SPEEDS.findIndex((v) => v >= p.speed - 1e-6);
+      const next = SPEEDS[i] === p.speed ? i + dir : dir > 0 ? i : i - 1;
+      return { ...p, speed: SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, next))] };
+    });
+  }, []);
+
+  // ---------- Raccourcis clavier ----------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (e.code === "Space" || e.key === "k") {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === "ArrowRight") goTo(rep + 1);
+      else if (e.key === "ArrowLeft") goTo(rep - 1);
+      else if (e.key === ">" || (e.shiftKey && e.key === ".")) stepSpeed(1);
+      else if (e.key === "<" || (e.shiftKey && e.key === ",")) stepSpeed(-1);
+      else if (e.key === "l") setPrefs((p) => ({ ...p, loop: !p.loop }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePlay, goTo, stepSpeed, rep]);
+
+  // ---------- Micro ----------
+  const [micOn, setMicOn] = useState(false);
+  const [micError, setMicError] = useState<{ code: MicErrorCode; detail: string } | null>(null);
+  const [sungMidi, setSungMidi] = useState<number | null>(null);
+  const [level, setLevel] = useState(0);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [deviceId, setDeviceId] = useState("");
+  const [micLabel, setMicLabel] = useState("");
+  const micRef = useRef<Mic | null>(null);
+  const smoothRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    getMicPermission().then((state) => {
+      if (state === "denied") setMicError({ code: "denied", detail: "Autorisation déjà refusée pour cette page." });
+    });
+  }, []);
+
+  const stopMic = () => {
+    micRef.current?.stop();
+    micRef.current = null;
+    micOnRef.current = false;
+    captureRef.current = null;
+    setMicOn(false);
+    setSungMidi(null);
+    setLevel(0);
+  };
+
+  const startMic = (dev?: string) => {
+    micRef.current?.stop();
+    setMicError(null);
+    const mic = new Mic();
+    mic
+      .start((freq, lvl) => {
+        setLevel(lvl);
+        if (freq === null) {
+          smoothRef.current = [];
+          setSungMidi(null);
+          return;
+        }
+        const midi = freqToMidi(freq);
+        captureRef.current?.samples.push(midi);
+        // Médiane glissante sur 5 trames pour stabiliser l'accordeur.
+        const buf = smoothRef.current;
+        buf.push(midi);
+        if (buf.length > 5) buf.shift();
+        const sorted = [...buf].sort((a, b) => a - b);
+        setSungMidi(sorted[Math.floor(sorted.length / 2)]);
+      }, dev)
+      .then(async () => {
+        micRef.current = mic;
+        micOnRef.current = true;
+        setMicOn(true);
+        setMicLabel(mic.label);
+        setDevices(await listInputs());
+      })
+      .catch((e) => {
+        stopMic();
+        setMicError(e instanceof MicError ? { code: e.code, detail: e.detail } : { code: "unknown", detail: String(e) });
+      });
+  };
+
+  const toggleMic = () => (micOn ? stopMic() : startMic(deviceId || undefined));
+  useEffect(() => () => micRef.current?.stop(), []);
+
+  const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
+  const help = micHelp(isMac);
+  const micHelpBox = micError && (
+    <div className="mic-help" role="alert">
+      <strong>{help[micError.code].title}</strong>
+      <ol>
+        {help[micError.code].steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <div className="mic-help-foot">
+        <button type="button" className="chip-btn" onClick={() => startMic(deviceId || undefined)}>
+          Réessayer
+        </button>
+        {micError.detail && <code>{micError.detail}</code>}
+      </div>
+    </div>
+  );
+
+  // ---------- Valeurs dérivées ----------
+  const notation: Notation = prefs.notation;
+  const accidental: Accidental = prefs.accidental;
+  const root = roots[rep] ?? prefs.start;
+  /** Nom d'une note écrit selon la tonalité courante. */
+  const inKey = (m: number) => noteName(m, notation, accidental, root);
+  /** Nom d'une note écrit selon sa propre tonalité (pour nommer une tonique). */
+  const asKey = (m: number) => noteName(m, notation, accidental, m);
+
+  const target = noteIdx !== null ? root + exercise.notes[noteIdx].s : null;
+  const sungRounded = sungMidi !== null ? Math.round(sungMidi) : null;
+  const cents = sungMidi !== null && target !== null ? Math.round((sungMidi - target) * 100) : null;
+  const realBpm = Math.round(prefs.bpm * prefs.speed);
+
+  const repGrades = grades[rep] ?? [];
+  const allGrades = Object.values(grades).flat();
+  const sessionScore = scoreOf(allGrades);
+  const gradedCount = allGrades.filter((g) => g && g.verdict !== "missed").length;
+  const goodCount = allGrades.filter((g) => g?.verdict === "good").length;
+  const repScores = roots.map((_, i) => scoreOf(grades[i] ?? []));
+  const weakest = repScores
+    .map((sc, i) => ({ sc, i }))
+    .filter((x): x is { sc: number; i: number } => x.sc !== null && x.sc < 70)
+    .sort((a, b) => a.sc - b.sc)
+    .slice(0, 3);
+
+  const describeGrade = (g: Grade, t: number) => {
+    switch (g.verdict) {
+      case "good":
+        return `Juste sur ${inKey(t)}`;
+      case "near":
+        return `${inKey(t)} presque : ${g.dir > 0 ? "un peu haut" : "un peu bas"} (${g.cents > 0 ? "+" : ""}${g.cents} cents)`;
+      case "off":
+        return `${inKey(t)} manqué : ${g.dir > 0 ? "trop haut" : "trop bas"}, vous chantiez ${inKey(Math.round(g.sung!))}`;
+      case "octave":
+        return `Bonne note, mauvaise octave : ${inKey(Math.round(g.sung!))} au lieu de ${inKey(t)}`;
+      default:
+        return `${inKey(t)} : je ne vous ai pas entendu`;
+    }
+  };
+  const gradeMark = (g: Grade) =>
+    g.verdict === "good"
+      ? "✓"
+      : g.verdict === "octave"
+        ? g.dir > 0
+          ? "8va"
+          : "8vb"
+        : g.verdict === "missed"
+          ? "·"
+          : g.dir > 0
+            ? "↑"
+            : "↓";
+
+  const pianoLow = Math.min(prefs.start, ...roots) - 2;
+  const pianoHigh = Math.max(prefs.top, roots[roots.length - 1] + range.max) + 2;
+  const phaseLabel =
+    playState === "idle" ? "Prêt" : playState === "paused" ? "En pause" : inChord ? "Écoutez l’accord" : "Chantez";
+
+  const chooseVoice = (id: string) => {
+    const v = VOICES.find((x) => x.id === id)!;
+    setPrefs((p) => ({ ...p, voiceId: id, start: v.low, top: v.high }));
+    goTo(0);
+  };
+  const chooseExercise = (id: string) => {
+    const ex = EXERCISES.find((x) => x.id === id);
+    setPrefs((p) => ({ ...p, exerciseId: id, bpm: ex ? ex.bpm : p.bpm }));
+  };
+
+  // ---------- Rendu ----------
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+            <rect x="2" y="18" width="5" height="12" rx="1.5" fill="var(--accent)" />
+            <rect x="9" y="13" width="5" height="17" rx="1.5" fill="var(--accent)" opacity=".8" />
+            <rect x="16" y="8" width="5" height="22" rx="1.5" fill="var(--accent)" opacity=".6" />
+            <rect x="23" y="2" width="5" height="28" rx="1.5" fill="var(--hot)" />
+          </svg>
+          <span>Octavia</span>
+        </div>
+        <div className="topbar-controls">
+          <label className="field inline">
+            <span>Notation</span>
+            <select id="notation" value={notation} onChange={(e) => setPref("notation", e.target.value as Notation)}>
+              {NOTATIONS.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.label} · {n.example}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field inline">
+            <span>Altérations</span>
+            <select
+              id="accidental"
+              value={accidental}
+              onChange={(e) => setPref("accidental", e.target.value as Accidental)}
+            >
+              <option value="auto">Selon la tonalité</option>
+              <option value="sharp">Dièses ♯</option>
+              <option value="flat">Bémols ♭</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <main className="layout">
+        {/* ----- Bibliothèque ----- */}
+        <aside className="library" aria-label="Exercices">
+          {FAMILIES.map((family) => {
+            const items = family === "Personnalisé" ? [customExercise] : EXERCISES.filter((e) => e.family === family);
+            return (
+              <section key={family} className="lib-group">
+                <h3 className="eyebrow">{family}</h3>
+                {items.map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    className={"lib-item" + (ex.id === exercise.id ? " selected" : "")}
+                    onClick={() => chooseExercise(ex.id)}
+                  >
+                    <span className="lib-name">{ex.name}</span>
+                    <span className="lib-degrees">{ex.notes.map((n) => n.deg).join(" ")}</span>
+                  </button>
+                ))}
+              </section>
+            );
+          })}
+          {exercise.id === "custom" && (
+            <div className="custom-editor">
+              <label className="field">
+                <span>Degrés (":n" = durée en croches)</span>
+                <input
+                  id="custom-pattern"
+                  value={prefs.customPattern}
+                  onChange={(e) => setPref("customPattern", e.target.value)}
+                  spellCheck={false}
+                />
+              </label>
+              <div className="seg small">
+                {(["major", "minor"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={prefs.customMode === m ? "on" : ""}
+                    onClick={() => setPref("customMode", m)}
+                  >
+                    {m === "major" ? "Majeur" : "Mineur"}
+                  </button>
+                ))}
+              </div>
+              {custom.error && <p className="error">{custom.error}</p>}
+            </div>
+          )}
+        </aside>
+
+        {/* ----- Scène ----- */}
+        <section className="stage" aria-live="polite">
+          <div className="stage-head">
+            <div>
+              <p className="eyebrow">{exercise.family}</p>
+              <h1>{exercise.name}</h1>
+              <p className="muted">{exercise.description}</p>
+            </div>
+            <span className={"phase " + playState + (inChord ? " chord" : "")}>{phaseLabel}</span>
+          </div>
+
+          <div className="key-display">
+            <div className="key-main">
+              <span className="key-caption">Tonalité</span>
+              <span className="key-big">{asKey(root)}</span>
+              <span className="key-sub">
+                {exercise.mode === "major" ? "majeur" : "mineur"} · {inKey(root + range.min)} → {inKey(root + range.max)}
+              </span>
+            </div>
+            <div className="key-meta">
+              <div>
+                <span className="key-caption">Répétition</span>
+                <span className="meta-num">
+                  {rep + 1}
+                  <small> / {roots.length}</small>
+                </span>
+              </div>
+              <div>
+                <span className="key-caption">Suivante</span>
+                <span className="meta-num">{rep + 1 < roots.length ? asKey(roots[rep + 1]) : "—"}</span>
+              </div>
+              <div>
+                <span className="key-caption">Tempo réel</span>
+                <span className="meta-num">
+                  {realBpm}
+                  <small> BPM</small>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <ol className="pattern" aria-label="Notes de l’exercice">
+            {exercise.notes.map((n, i) => {
+              const midi = root + n.s;
+              const state = noteIdx === i ? "now" : noteIdx !== null && i < noteIdx ? "done" : "";
+              const g = repGrades[i];
+              return (
+                <li
+                  key={i}
+                  className={"pnote " + state + (g ? " g-" + g.verdict : "")}
+                  title={g ? describeGrade(g, midi) : undefined}
+                  style={{ "--h": (n.s - range.min) / Math.max(1, range.max - range.min) } as React.CSSProperties}
+                >
+                  <span className="pnote-name">{inKey(midi)}</span>
+                  <span className="pnote-deg">{n.deg}</span>
+                  {micOn && <span className="pnote-mark">{g ? gradeMark(g) : ""}</span>}
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className={"feedback" + (lastGrade ? " v-" + lastGrade.grade.verdict : "")}>
+            {micOn ? (
+              <>
+                <span className="feedback-text">
+                  {lastGrade
+                    ? describeGrade(lastGrade.grade, lastGrade.target)
+                    : "Micro actif : chantez avec le piano, chaque note sera évaluée."}
+                </span>
+                {repScores[rep] !== null && (
+                  <span className="feedback-score">
+                    {asKey(root)} : {repScores[rep]} %
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="feedback-text muted">
+                  Activez le micro pour savoir, note par note, si vous chantez juste.
+                </span>
+                <button type="button" className="chip-btn" onClick={toggleMic}>
+                  <MicIcon />
+                  Activer le micro
+                </button>
+              </>
+            )}
+          </div>
+
+          {micHelpBox}
+
+          <Piano
+            low={pianoLow}
+            high={pianoHigh}
+            active={activeKeys}
+            root={root}
+            sung={micOn ? sungRounded : null}
+            span={[root + range.min, root + range.max]}
+            notation={notation}
+            accidental={accidental}
+            onKey={(m) => player.preview(m)}
+          />
+
+          <div className="transport">
+            <div className="transport-buttons">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => goTo(rep - 1)}
+                disabled={rep === 0}
+                aria-label="Demi-ton précédent"
+                title="Demi-ton précédent (←)"
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M6 5h2v14H6zM20 5v14L9.5 12z" fill="currentColor" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="play-btn"
+                onClick={togglePlay}
+                aria-label={playState === "playing" ? "Pause" : "Lecture"}
+                title="Lecture / pause (Espace)"
+              >
+                {playState === "playing" ? (
+                  <svg viewBox="0 0 24 24" width="30" height="30">
+                    <path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="30" height="30">
+                    <path d="M7 4v16l13-8z" fill="currentColor" />
+                  </svg>
+                )}
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => goTo(rep + 1)}
+                disabled={rep >= roots.length - 1}
+                aria-label="Demi-ton suivant"
+                title="Demi-ton suivant (→)"
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M16 5h2v14h-2zM4 5v14l10.5-7z" fill="currentColor" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={stopAll}
+                disabled={playState === "idle"}
+                aria-label="Arrêter"
+                title="Arrêter"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className={"chip-btn" + (prefs.loop ? " on" : "")}
+                onClick={() => setPref("loop", !prefs.loop)}
+                aria-pressed={prefs.loop}
+                title="Répéter la même tonalité (L)"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor" />
+                </svg>
+                Rester sur {inKey(root)}
+              </button>
+            </div>
+
+            <div className="speed" role="group" aria-label="Vitesse de lecture">
+              <div className="speed-head">
+                <span className="key-caption">Vitesse</span>
+                <strong>{speedLabel(prefs.speed)}</strong>
+              </div>
+              <div className="speed-pills">
+                {SPEEDS.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={prefs.speed === v ? "on" : ""}
+                    onClick={() => setPref("speed", v)}
+                  >
+                    {v === 1 ? "1×" : v.toLocaleString("fr-FR") + "×"}
+                  </button>
+                ))}
+              </div>
+              <input
+                id="speed"
+                type="range"
+                min={0.25}
+                max={2}
+                step={0.05}
+                value={prefs.speed}
+                onChange={(e) => setPref("speed", parseFloat(e.target.value))}
+                aria-label="Vitesse personnalisée"
+              />
+            </div>
+          </div>
+
+          <div className="roadmap">
+            <div className="roadmap-head">
+              <span className="key-caption">Parcours · un demi-ton à chaque répétition</span>
+              <span className="muted small">Cliquez une tonalité pour y aller</span>
+            </div>
+            <div className="roadmap-keys">
+              {roots.map((r, i) => {
+                const sc = repScores[i];
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={
+                      "rkey" +
+                      (i === rep ? " now" : i < rep ? " done" : "") +
+                      (sc === null ? "" : sc >= 80 ? " sc-good" : sc >= 50 ? " sc-mid" : " sc-bad")
+                    }
+                    onClick={() => goTo(i)}
+                    title={sc !== null ? `${sc} % de justesse` : undefined}
+                  >
+                    {asKey(r)}
+                  </button>
+                );
+              })}
+            </div>
+            {rangeTooSmall && (
+              <p className="error">
+                L’exercice couvre {range.max} demi-tons : la note la plus haute doit être au moins{" "}
+                {inKey(prefs.start + range.max)} pour faire plus d’une répétition.
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* ----- Réglages ----- */}
+        <aside className="settings" aria-label="Réglages">
+          <section className="panel">
+            <h3 className="eyebrow">Tessiture</h3>
+            <div className="voice-grid">
+              {VOICES.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={"voice" + (prefs.voiceId === v.id ? " on" : "")}
+                  onClick={() => chooseVoice(v.id)}
+                >
+                  <span>{v.name}</span>
+                  <small>
+                    {noteName(v.low, notation, accidental)}–{noteName(v.high, notation, accidental)}
+                  </small>
+                </button>
+              ))}
+            </div>
+            <div className="row2">
+              <label className="field">
+                <span>Première tonalité</span>
+                <select
+                  id="start"
+                  value={prefs.start}
+                  onChange={(e) => {
+                    setPref("start", +e.target.value);
+                    setPref("voiceId", "");
+                    goTo(0);
+                  }}
+                >
+                  {RANGE_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      {noteName(m, notation, accidental)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Note la plus haute</span>
+                <select
+                  id="top"
+                  value={prefs.top}
+                  onChange={(e) => {
+                    setPref("top", +e.target.value);
+                    setPref("voiceId", "");
+                  }}
+                >
+                  {RANGE_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      {noteName(m, notation, accidental)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="field">
+              <span>Sens</span>
+              <div className="seg">
+                {(
+                  [
+                    ["up", "Monter"],
+                    ["updown", "Monter puis redescendre"],
+                    ["down", "Descendre"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={prefs.direction === id ? "on" : ""}
+                    onClick={() => {
+                      setPref("direction", id);
+                      goTo(0);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <h3 className="eyebrow">Son</h3>
+            <label className="field">
+              <span>
+                Tempo de base <strong>{prefs.bpm} BPM</strong>
+              </span>
+              <input id="bpm" type="range" min={40} max={200} value={prefs.bpm} onChange={(e) => setPref("bpm", +e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Volume</span>
+              <input
+                id="volume"
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={prefs.volume}
+                onChange={(e) => setPref("volume", +e.target.value)}
+              />
+            </label>
+            <div className="field">
+              <span>Instrument</span>
+              <div className="seg">
+                {(
+                  [
+                    ["piano", "Piano"],
+                    ["soft", "Doux"],
+                    ["organ", "Orgue"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={prefs.timbre === id ? "on" : ""}
+                    onClick={() => setPref("timbre", id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="check">
+              <input
+                id="intro"
+                type="checkbox"
+                checked={prefs.introChord}
+                onChange={(e) => setPref("introChord", e.target.checked)}
+              />
+              Accord d’appui avant chaque tonalité
+            </label>
+          </section>
+
+          <section className="panel">
+            <h3 className="eyebrow">Justesse au micro</h3>
+            <button type="button" className={"chip-btn wide" + (micOn ? " on" : "")} onClick={toggleMic}>
+              {micOn ? "Couper le micro" : "Activer le micro"}
+            </button>
+            {micOn && (
+              <div className="level-row">
+                <span className="muted small">Niveau</span>
+                <div className="level" aria-label="Niveau du micro">
+                  <span style={{ width: `${Math.round(level * 100)}%` }} />
+                </div>
+              </div>
+            )}
+            {micOn && (devices.length > 1 || micLabel) && (
+              <label className="field">
+                <span>Micro utilisé</span>
+                {devices.length > 1 ? (
+                  <select
+                    id="mic-device"
+                    value={deviceId || devices.find((d) => d.label === micLabel)?.deviceId || ""}
+                    onChange={(e) => {
+                      setDeviceId(e.target.value);
+                      startMic(e.target.value);
+                    }}
+                  >
+                    {devices.map((d, i) => (
+                      <option key={d.deviceId || i} value={d.deviceId}>
+                        {d.label || `Micro ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="small">{micLabel}</span>
+                )}
+              </label>
+            )}
+            <p className="muted small hint">
+              Portez un casque ou des écouteurs : sinon le micro entend le piano et vous donne raison à tort.
+            </p>
+            {gradedCount > 0 && (
+              <div className="session">
+                <div className="session-score">
+                  <span className="meta-num">{sessionScore} %</span>
+                  <span className="muted small">
+                    {goodCount} notes justes sur {gradedCount}
+                  </span>
+                </div>
+                {weakest.length > 0 && (
+                  <p className="small">
+                    À retravailler : {weakest.map((w) => `${asKey(roots[w.i])} (${w.sc} %)`).join(", ")}
+                  </p>
+                )}
+                <button type="button" className="link-btn" onClick={resetScore}>
+                  Remettre le score à zéro
+                </button>
+              </div>
+            )}
+            {micOn && (
+              <div className="tuner">
+                <span className="tuner-note">{sungRounded !== null ? inKey(sungRounded) : "…"}</span>
+                <span className="muted small">
+                  {target === null
+                    ? "Note chantée"
+                    : cents === null
+                      ? `Cible ${inKey(target)}`
+                      : `Cible ${inKey(target)} · ${cents > 0 ? "+" : ""}${cents} cents`}
+                </span>
+                {cents !== null && (
+                  <div className="meter" aria-hidden="true">
+                    <span className="meter-mid" />
+                    <span
+                      className={
+                        "meter-needle" + (Math.abs(cents) <= 20 ? " good" : Math.abs(cents) <= 50 ? " near" : " off")
+                      }
+                      style={{ left: `${50 + Math.max(-50, Math.min(50, cents / 2))}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          <p className="shortcuts muted small">
+            Raccourcis : <kbd>Espace</kbd> lecture · <kbd>←</kbd> <kbd>→</kbd> demi-ton · <kbd>&lt;</kbd>{" "}
+            <kbd>&gt;</kbd> vitesse · <kbd>L</kbd> rester sur la tonalité
+          </p>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path
+        d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1a7 7 0 0 0 6-6.9z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
