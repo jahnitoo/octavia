@@ -70,6 +70,7 @@ export function App() {
     loop: prefs.loop,
     timbre: prefs.timbre,
     volume: prefs.volume,
+    avOffsetMs: prefs.avOffsetMs,
   };
 
   // ---------- Évaluation ----------
@@ -155,7 +156,7 @@ export function App() {
     player.update(settings);
     if (rep >= roots.length) setRep(Math.max(0, roots.length - 1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exercise, roots, prefs.bpm, prefs.speed, prefs.introChord, prefs.loop, prefs.timbre, prefs.volume]);
+  }, [exercise, roots, prefs.bpm, prefs.speed, prefs.introChord, prefs.loop, prefs.timbre, prefs.volume, prefs.avOffsetMs]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => resetScore(), [exercise.id, roots.join()]);
@@ -224,6 +225,8 @@ export function App() {
       });
     };
   };
+
+  const setAvOffset = (v: number) => setPref("avOffsetMs", Math.max(-1000, Math.min(1000, Math.round(v))));
 
   const setBpm = (v: number) => setPref("bpm", Math.max(40, Math.min(200, Math.round(v))));
 
@@ -330,7 +333,8 @@ export function App() {
       player.preview(notes[i]);
       await sleep(MAX_LATENCY_MS + 600);
       const d = detectOnset(timelineRef.current.samplesSince(playedAt), notes[i], playedAt);
-      if (d !== null) deltas.push(d);
+      // Le retard du son dans le casque est déjà absorbé par la synchro image / son : on ne garde que le reste.
+      if (d !== null) deltas.push(Math.max(0, d - Math.max(0, prefs.avOffsetMs)));
     }
     if (deltas.length < 3) {
       setCalib({
@@ -873,6 +877,33 @@ export function App() {
                 ))}
               </div>
             </div>
+            <div className="field">
+              <span>Synchro image / son</span>
+              <div className="stepper" role="group" aria-label="Synchro image / son">
+                {[-100, -10].map((d) => (
+                  <button key={d} type="button" onClick={() => setAvOffset(prefs.avOffsetMs + d)}>
+                    {d}
+                  </button>
+                ))}
+                <strong id="av-offset">
+                  {prefs.avOffsetMs > 0 ? "+" : ""}
+                  {prefs.avOffsetMs} ms
+                </strong>
+                {[10, 100].map((d) => (
+                  <button key={d} type="button" onClick={() => setAvOffset(prefs.avOffsetMs + d)}>
+                    +{d}
+                  </button>
+                ))}
+              </div>
+              <span className="small muted">
+                {prefs.avOffsetMs > 0
+                  ? `Affichage retardé de ${prefs.avOffsetMs} ms.`
+                  : prefs.avOffsetMs < 0
+                    ? `Son retardé de ${-prefs.avOffsetMs} ms.`
+                    : "Aucun décalage."}{" "}
+                Les notes s’allument avant que vous les entendiez : montez (+). Vous les entendez avant : descendez (−).
+              </span>
+            </div>
             <label className="check">
               <input
                 id="intro"
@@ -991,7 +1022,7 @@ export function App() {
             </div>
             <div className="field">
               <span>
-                Latence casque + réaction <strong>{prefs.latencyMs} ms</strong>
+                Retard de la voix (réaction + micro) <strong>{prefs.latencyMs} ms</strong>
               </span>
               <input
                 id="latency"
@@ -1003,12 +1034,6 @@ export function App() {
                 onChange={(e) => setPref("latencyMs", +e.target.value)}
               />
               <div className="latency-actions">
-                <button type="button" className="chip-btn" onClick={() => setPref("latencyMs", 120)}>
-                  Filaire
-                </button>
-                <button type="button" className="chip-btn" onClick={() => setPref("latencyMs", 300)}>
-                  Bluetooth
-                </button>
                 <button
                   type="button"
                   className={"chip-btn" + (calibRunning ? " on" : "")}

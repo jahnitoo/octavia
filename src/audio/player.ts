@@ -16,6 +16,11 @@ export interface PlayerSettings {
   loop: boolean;
   timbre: Timbre;
   volume: number;
+  /**
+   * Synchro image / son en ms. > 0 : l'affichage est retardé (le son arrive tard, casque Bluetooth).
+   * < 0 : le son est retardé (l'image arrive tard, écran ou vidéoprojecteur lent).
+   */
+  avOffsetMs: number;
 }
 
 export type PlayState = "idle" | "playing" | "paused";
@@ -93,6 +98,16 @@ export class Player {
 
   get audioContext(): AudioContext | null {
     return this.ctx;
+  }
+
+  /** Décalage appliqué aux événements d'affichage, en secondes. */
+  private get uiShift(): number {
+    return Math.max(0, this.s.avOffsetMs) / 1000;
+  }
+
+  /** Décalage appliqué au son, en secondes. */
+  private get audioShift(): number {
+    return Math.max(0, -this.s.avOffsetMs) / 1000;
   }
 
   private get spb(): number {
@@ -187,7 +202,7 @@ export class Player {
     this.timeline = events;
     this.repLength = length;
     this.evIdx = 0;
-    this.queue(this.beatToTime(this.repStartBeat), { type: "rep", repIndex: this.repIndex, root });
+    this.queue(this.beatToTime(this.repStartBeat) + this.uiShift, { type: "rep", repIndex: this.repIndex, root });
   }
 
   private tick(): void {
@@ -202,7 +217,7 @@ export class Player {
         if (this.repIndex >= this.s.roots.length) {
           this.finished = true;
           this.repIndex = this.s.roots.length - 1;
-          this.queue(t, { type: "end", repIndex: this.repIndex, root: this.s.roots[this.repIndex] });
+          this.queue(t + this.uiShift + this.audioShift, { type: "end", repIndex: this.repIndex, root: this.s.roots[this.repIndex] });
           break;
         }
         this.loadRep();
@@ -213,11 +228,12 @@ export class Player {
       if (t > horizon) break;
       const dur = ev.dur * this.spb;
       const velocity = ev.kind === "chord" ? 0.22 : 0.5;
-      for (const m of ev.midis) this.synth.play(m, t, dur, velocity);
+      for (const m of ev.midis) this.synth.play(m, t + this.audioShift, dur, velocity);
       const root = this.s.roots[this.repIndex];
-      this.queue(t, { type: ev.kind, repIndex: this.repIndex, root, noteIndex: ev.noteIndex, midi: ev.midis[0] });
+      const ui = t + this.uiShift;
+      this.queue(ui, { type: ev.kind, repIndex: this.repIndex, root, noteIndex: ev.noteIndex, midi: ev.midis[0] });
       if (ev.kind === "note") {
-        this.queue(t + dur, { type: "noteoff", repIndex: this.repIndex, root, noteIndex: ev.noteIndex });
+        this.queue(ui + dur, { type: "noteoff", repIndex: this.repIndex, root, noteIndex: ev.noteIndex });
       }
       this.evIdx++;
     }

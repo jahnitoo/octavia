@@ -26,6 +26,8 @@ export interface Prefs {
   strictness: Strictness;
   /** Décalage entre la note jouée et la voix captée (casque, réaction, micro), en ms. */
   latencyMs: number;
+  /** Synchro image / son (voir PlayerSettings.avOffsetMs). */
+  avOffsetMs: number;
   /** Retour de sa voix dans le casque (mode casque uniquement). */
   monitor: boolean;
   monitorVolume: number;
@@ -50,6 +52,7 @@ export const DEFAULT_PREFS: Prefs = {
   micMode: "headphones",
   strictness: "souple",
   latencyMs: 120,
+  avOffsetMs: 0,
   monitor: false,
   monitorVolume: 0.6,
 };
