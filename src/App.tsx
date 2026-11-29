@@ -216,6 +216,7 @@ export function App() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const [micLabel, setMicLabel] = useState("");
+  const [echoActive, setEchoActive] = useState<boolean | null>(null);
   const micRef = useRef<Mic | null>(null);
   const smoothRef = useRef<number[]>([]);
 
@@ -235,7 +236,7 @@ export function App() {
     setLevel(0);
   };
 
-  const startMic = (dev?: string) => {
+  const startMic = (dev?: string, mode: Prefs["micMode"] = prefs.micMode) => {
     micRef.current?.stop();
     setMicError(null);
     const mic = new Mic();
@@ -255,12 +256,13 @@ export function App() {
         if (buf.length > 5) buf.shift();
         const sorted = [...buf].sort((a, b) => a - b);
         setSungMidi(sorted[Math.floor(sorted.length / 2)]);
-      }, dev)
+      }, dev, mode === "speakers")
       .then(async () => {
         micRef.current = mic;
         micOnRef.current = true;
         setMicOn(true);
         setMicLabel(mic.label);
+        setEchoActive(mic.echoCancellationActive);
         setDevices(await listInputs());
       })
       .catch((e) => {
@@ -269,6 +271,10 @@ export function App() {
       });
   };
 
+  const chooseMicMode = (mode: Prefs["micMode"]) => {
+    setPref("micMode", mode);
+    if (micOn) startMic(deviceId || undefined, mode);
+  };
   const toggleMic = () => (micOn ? stopMic() : startMic(deviceId || undefined));
   useEffect(() => () => micRef.current?.stop(), []);
 
@@ -853,8 +859,33 @@ export function App() {
                 )}
               </label>
             )}
+            <div className="field">
+              <span>J’écoute le piano avec</span>
+              <div className="seg">
+                {(
+                  [
+                    ["headphones", "Un casque"],
+                    ["speakers", "Des haut-parleurs"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={prefs.micMode === id ? "on" : ""}
+                    onClick={() => chooseMicMode(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <p className="muted small hint">
-              Portez un casque ou des écouteurs : sinon le micro entend le piano et vous donne raison à tort.
+              {prefs.micMode === "headphones"
+                ? "Recommandé : le micro reçoit votre voix brute, sans aucun filtrage."
+                : "L’annulation d’écho retire le piano du micro, mais elle peut aussi étouffer votre voix pendant la lecture. Un casque donne de bien meilleurs résultats."}
+              {micOn && echoActive !== null && (
+                <> Annulation d’écho : {echoActive ? "active" : "désactivée"}.</>
+              )}
             </p>
             {gradedCount > 0 && (
               <div className="session">

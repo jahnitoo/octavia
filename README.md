@@ -36,7 +36,7 @@ tests/parity.py         test Playwright : compare le DOM de ce build à l'Octavi
 
 ## Origine
 
-Sources reconstruites à partir du build minifié `Octavia.html` (Vite + React 18). Le test `tests/parity.py` rejoue 23 scénarios (changement d'exercice, motif perso, notations, tessiture, navigation, vitesse, lecture/pause, micro) sur les deux versions : DOM identique sur les 23.
+Sources reconstruites à partir du build minifié `Octavia.html` (Vite + React 18). Le test `tests/parity.py` (valable pour le commit initial, avant les évolutions) rejoue 23 scénarios (changement d'exercice, motif perso, notations, tessiture, navigation, vitesse, lecture/pause, micro) sur les deux versions : DOM identique sur les 23.
 
 ## Feuille de route (les 7 besoins de départ)
 

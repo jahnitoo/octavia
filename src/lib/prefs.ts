@@ -19,6 +19,8 @@ export interface Prefs {
   volume: number;
   customPattern: string;
   customMode: Mode;
+  /** "headphones" = aucun traitement micro ; "speakers" = annulation d'écho du navigateur. */
+  micMode: "headphones" | "speakers";
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -37,6 +39,7 @@ export const DEFAULT_PREFS: Prefs = {
   volume: 0.8,
   customPattern: "1 3 5 8 5 3 1:3",
   customMode: "major",
+  micMode: "headphones",
 };
 
 export const PREFS_KEY = "octavia.prefs.v1";

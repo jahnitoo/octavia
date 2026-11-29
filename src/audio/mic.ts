@@ -33,7 +33,11 @@ export class Mic {
   private stream: MediaStream | null = null;
   private raf = 0;
 
-  async start(onFrame: FrameHandler, deviceId?: string): Promise<void> {
+  /**
+   * `echoCancellation` : à false avec un casque. À true, l'annulation d'écho du navigateur
+   * retire le piano du signal micro mais écrase aussi la voix pendant la lecture.
+   */
+  async start(onFrame: FrameHandler, deviceId?: string, echoCancellation = false): Promise<void> {
     // Contexte créé tout de suite, dans le geste utilisateur, pour éviter l'autoplay policy.
     const ctx = new AudioContext();
     this.ctx = ctx;
@@ -46,15 +50,22 @@ export class Mic {
     }
 
     const device: MediaTrackConstraints = deviceId ? { deviceId: { exact: deviceId } } : {};
+    // Le traitement vocal du navigateur (bruit, gain auto) fausse la détection de hauteur : tout est coupé,
+    // sauf l'annulation d'écho si l'utilisateur chante sans casque.
+    const processing: MediaTrackConstraints = {
+      echoCancellation,
+      noiseSuppression: false,
+      autoGainControl: false,
+    };
     try {
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({
-          audio: { ...device, echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-        });
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: { ...device, ...processing } });
       } catch (e) {
         const err = e as DOMException;
         if (err.name !== "OverconstrainedError" && err.name !== "TypeError") throw e;
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? device : true });
+        // Repli sans contraintes de périphérique, mais en gardant les réglages de traitement
+        // (sinon le navigateur réactive tout par défaut).
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? device : processing });
       }
     } catch (e) {
       this.stop();
@@ -86,6 +97,12 @@ export class Mic {
       this.raf = requestAnimationFrame(loop);
     };
     loop();
+  }
+
+  /** Ce que le navigateur a réellement appliqué (il peut ignorer la demande). */
+  get echoCancellationActive(): boolean | null {
+    const v = this.stream?.getAudioTracks()[0]?.getSettings().echoCancellation;
+    return typeof v === "boolean" ? v : null;
   }
 
   get label(): string {
