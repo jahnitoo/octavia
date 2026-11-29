@@ -879,3 +879,33 @@ kbd {
 .field .error {
   margin: 0;
 }
+.version {
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0;
+  color: var(--muted);
+  align-self: flex-end;
+  padding-bottom: 3px;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto;
+  align-items: center;
+  gap: 4px;
+}
+.stepper button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: 600 12px/1 var(--font-mono);
+  min-width: 38px;
+}
+.stepper strong {
+  text-align: center;
+  font: 700 16px/1 var(--font-display);
+  color: var(--ink);
+}
+/* Un doigt qui fait défiler la page ne doit pas embarquer les curseurs restants. */
+input[type="range"] {
+  touch-action: pan-y;
+}

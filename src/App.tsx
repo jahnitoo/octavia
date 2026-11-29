@@ -37,7 +37,6 @@ export function App() {
       id: "custom",
       name: "Mon exercice",
       family: "Personnalisé",
-      description: "Votre motif, transposé demi-ton par demi-ton.",
       mode: prefs.customMode,
       articulation: 0.92,
       bpm: prefs.bpm,
@@ -189,6 +188,17 @@ export function App() {
     setInChord(false);
   }, [player]);
 
+  /** Retour à la première tonalité et relance immédiate. */
+  const restart = useCallback(() => {
+    player.stop();
+    timelineRef.current.clearWindows();
+    setRep(0);
+    setNoteIdx(null);
+    setActiveKeys(new Set());
+    setInChord(false);
+    player.play(0);
+  }, [player]);
+
   const stepSpeed = useCallback((dir: number) => {
     setPrefs((p) => {
       const i = SPEEDS.findIndex((v) => v >= p.speed - 1e-6);
@@ -196,6 +206,8 @@ export function App() {
       return { ...p, speed: SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, next))] };
     });
   }, []);
+
+  const setBpm = (v: number) => setPref("bpm", Math.max(40, Math.min(200, Math.round(v))));
 
   // ---------- Raccourcis clavier ----------
   useEffect(() => {
@@ -416,30 +428,9 @@ export function App() {
             <rect x="23" y="2" width="5" height="28" rx="1.5" fill="var(--hot)" />
           </svg>
           <span>Octavia</span>
-        </div>
-        <div className="topbar-controls">
-          <label className="field inline">
-            <span>Notation</span>
-            <select id="notation" value={notation} onChange={(e) => setPref("notation", e.target.value as Notation)}>
-              {NOTATIONS.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.label} · {n.example}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field inline">
-            <span>Altérations</span>
-            <select
-              id="accidental"
-              value={accidental}
-              onChange={(e) => setPref("accidental", e.target.value as Accidental)}
-            >
-              <option value="auto">Selon la tonalité</option>
-              <option value="sharp">Dièses ♯</option>
-              <option value="flat">Bémols ♭</option>
-            </select>
-          </label>
+          <span className="version" title={`Commit ${__COMMIT__}`}>
+            v{__APP_VERSION__} · {__BUILD_DATE__}
+          </span>
         </div>
       </header>
 
@@ -499,7 +490,6 @@ export function App() {
             <div>
               <p className="eyebrow">{exercise.family}</p>
               <h1>{exercise.name}</h1>
-              <p className="muted">{exercise.description}</p>
             </div>
             <span className={"phase " + playState + (inChord ? " chord" : "")}>{phaseLabel}</span>
           </div>
@@ -662,6 +652,12 @@ export function App() {
                 </svg>
                 Rester sur {inKey(root)}
               </button>
+              <button type="button" className="chip-btn" onClick={restart} title="Repartir de la première tonalité">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor" />
+                </svg>
+                Recommencer
+              </button>
             </div>
 
             <div className="speed" role="group" aria-label="Vitesse de lecture">
@@ -812,12 +808,23 @@ export function App() {
 
           <section className="panel">
             <h3 className="eyebrow">Son</h3>
-            <label className="field">
-              <span>
-                Tempo de base <strong>{prefs.bpm} BPM</strong>
-              </span>
-              <input id="bpm" type="range" min={40} max={200} value={prefs.bpm} onChange={(e) => setPref("bpm", +e.target.value)} />
-            </label>
+            <div className="field">
+              <span>Tempo de base</span>
+              {/* Boutons plutôt qu'un curseur : un curseur se fait embarquer par le défilement. */}
+              <div className="stepper" role="group" aria-label="Tempo de base">
+                {[-10, -1].map((d) => (
+                  <button key={d} type="button" onClick={() => setBpm(prefs.bpm + d)} aria-label={`${d} BPM`}>
+                    {d}
+                  </button>
+                ))}
+                <strong id="bpm">{prefs.bpm} BPM</strong>
+                {[1, 10].map((d) => (
+                  <button key={d} type="button" onClick={() => setBpm(prefs.bpm + d)} aria-label={`+${d} BPM`}>
+                    +{d}
+                  </button>
+                ))}
+              </div>
+            </div>
             <label className="field">
               <span>Volume</span>
               <input
@@ -1028,6 +1035,33 @@ export function App() {
             Raccourcis : <kbd>Espace</kbd> lecture · <kbd>←</kbd> <kbd>→</kbd> demi-ton · <kbd>&lt;</kbd>{" "}
             <kbd>&gt;</kbd> vitesse · <kbd>L</kbd> rester sur la tonalité
           </p>
+
+          <section className="panel">
+            <h3 className="eyebrow">Affichage des notes</h3>
+              <label className="field">
+                <span>Notation</span>
+                <select id="notation" value={notation} onChange={(e) => setPref("notation", e.target.value as Notation)}>
+                  {NOTATIONS.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label} · {n.example}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Altérations</span>
+                <select
+                  id="accidental"
+                  value={accidental}
+                  onChange={(e) => setPref("accidental", e.target.value as Accidental)}
+                >
+                  <option value="auto">Selon la tonalité</option>
+                  <option value="sharp">Dièses ♯</option>
+                  <option value="flat">Bémols ♭</option>
+                </select>
+              </label>
+          </section>
+
         </aside>
       </main>
     </div>

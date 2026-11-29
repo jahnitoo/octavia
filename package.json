@@ -1,7 +1,7 @@
 {
   "name": "octavia",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Octavia : entraînement vocal (vocalises transposées, piano de référence, justesse au micro)",
   "scripts": {
