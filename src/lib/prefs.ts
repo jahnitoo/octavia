@@ -54,7 +54,12 @@ export const PREFS_KEY = "octavia.prefs.v1";
 export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    if (raw) {
+      const p: Prefs = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+      // Anciennes versions : vitesse jusqu'à 2x, désormais plafonnée à 1x.
+      p.speed = Math.min(1, p.speed);
+      return p;
+    }
   } catch {
     /* stockage indisponible */
   }

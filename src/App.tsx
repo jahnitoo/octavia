@@ -8,6 +8,7 @@ import {
   exerciseRange,
   FAMILIES,
   parsePattern,
+  MAX_SPEED,
   SPEEDS,
   speedLabel,
   VOICES,
@@ -698,7 +699,7 @@ export function App() {
                 id="speed"
                 type="range"
                 min={0.25}
-                max={2}
+                max={MAX_SPEED}
                 step={0.05}
                 value={prefs.speed}
                 onChange={(e) => setPref("speed", parseFloat(e.target.value))}
