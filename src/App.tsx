@@ -849,8 +849,9 @@ export function App() {
 
           <section className="panel">
             <h3 className="eyebrow">Son</h3>
-            <div className="field">
-              <span>Tempo de base</span>
+
+            <div className="setting">
+              <span className="setting-title">Tempo de base</span>
               {/* Boutons plutôt qu'un curseur : un curseur se fait embarquer par le défilement. */}
               <div className="stepper" role="group" aria-label="Tempo de base">
                 {[-10, -1].map((d) => (
@@ -866,8 +867,11 @@ export function App() {
                 ))}
               </div>
             </div>
-            <label className="field">
-              <span>Volume</span>
+
+            <div className="setting">
+              <label className="setting-title" htmlFor="volume">
+                Volume <span className="setting-val">{Math.round(prefs.volume * 100)} %</span>
+              </label>
               <input
                 id="volume"
                 type="range"
@@ -877,9 +881,10 @@ export function App() {
                 value={prefs.volume}
                 onChange={(e) => setPref("volume", +e.target.value)}
               />
-            </label>
-            <div className="field">
-              <span>Instrument</span>
+            </div>
+
+            <div className="setting">
+              <span className="setting-title">Instrument</span>
               <div className="seg">
                 {(
                   [
@@ -898,9 +903,19 @@ export function App() {
                   </button>
                 ))}
               </div>
+              <label className="check">
+                <input
+                  id="intro"
+                  type="checkbox"
+                  checked={prefs.introChord}
+                  onChange={(e) => setPref("introChord", e.target.checked)}
+                />
+                Accord d’appui avant chaque tonalité
+              </label>
             </div>
-            <div className="field">
-              <span className="field-head">
+
+            <div className="setting">
+              <span className="setting-title">
                 Synchro image / son
                 <button type="button" className="chip-btn small-chip" onClick={() => openTest("image")}>
                   Tester
@@ -936,7 +951,7 @@ export function App() {
                   </button>
                 ))}
               </div>
-              <span className="small muted">
+              <span className="setting-help">
                 {prefs.avOffsetMs > 0
                   ? `Affichage retardé de ${prefs.avOffsetMs} ms.`
                   : prefs.avOffsetMs < 0
@@ -945,55 +960,50 @@ export function App() {
                 Les notes s’allument avant que vous les entendiez : montez (+). Vous les entendez avant : descendez (−).
               </span>
             </div>
-            <label className="check">
-              <input
-                id="intro"
-                type="checkbox"
-                checked={prefs.introChord}
-                onChange={(e) => setPref("introChord", e.target.checked)}
-              />
-              Accord d’appui avant chaque tonalité
-            </label>
           </section>
 
           <section className="panel">
             <h3 className="eyebrow">Justesse au micro</h3>
-            <button type="button" className={"chip-btn wide" + (micOn ? " on" : "")} onClick={toggleMic}>
-              {micOn ? "Couper le micro" : "Activer le micro"}
-            </button>
-            {micOn && (
-              <div className="level-row">
-                <span className="muted small">Niveau</span>
-                <div className="level" aria-label="Niveau du micro">
-                  <span style={{ width: `${Math.round(level * 100)}%` }} />
+
+            <div className="setting">
+              <button type="button" className={"chip-btn wide" + (micOn ? " on" : "")} onClick={toggleMic}>
+                {micOn ? "Couper le micro" : "Activer le micro"}
+              </button>
+              {micOn && (
+                <div className="level-row">
+                  <span className="muted small">Niveau</span>
+                  <div className="level" aria-label="Niveau du micro">
+                    <span style={{ width: `${Math.round(level * 100)}%` }} />
+                  </div>
                 </div>
-              </div>
-            )}
-            {micOn && (devices.length > 1 || micLabel) && (
-              <label className="field">
-                <span>Micro utilisé</span>
-                {devices.length > 1 ? (
-                  <select
-                    id="mic-device"
-                    value={deviceId || devices.find((d) => d.label === micLabel)?.deviceId || ""}
-                    onChange={(e) => {
-                      setDeviceId(e.target.value);
-                      startMic(e.target.value);
-                    }}
-                  >
-                    {devices.map((d, i) => (
-                      <option key={d.deviceId || i} value={d.deviceId}>
-                        {d.label || `Micro ${i + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="small">{micLabel}</span>
-                )}
-              </label>
-            )}
-            <div className="field">
-              <span>J’écoute le piano avec</span>
+              )}
+              {micOn && (devices.length > 1 || micLabel) && (
+                <label className="field">
+                  <span>Micro utilisé</span>
+                  {devices.length > 1 ? (
+                    <select
+                      id="mic-device"
+                      value={deviceId || devices.find((d) => d.label === micLabel)?.deviceId || ""}
+                      onChange={(e) => {
+                        setDeviceId(e.target.value);
+                        startMic(e.target.value);
+                      }}
+                    >
+                      {devices.map((d, i) => (
+                        <option key={d.deviceId || i} value={d.deviceId}>
+                          {d.label || `Micro ${i + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="small">{micLabel}</span>
+                  )}
+                </label>
+              )}
+            </div>
+
+            <div className="setting">
+              <span className="setting-title">J’écoute le piano avec</span>
               <div className="seg">
                 {(
                   [
@@ -1011,42 +1021,49 @@ export function App() {
                   </button>
                 ))}
               </div>
-            </div>
-            {prefs.micMode === "headphones" && (
-              <div className="field">
-                <label className="check">
-                  <input
-                    id="monitor"
-                    type="checkbox"
-                    checked={prefs.monitor}
-                    onChange={(e) => setPref("monitor", e.target.checked)}
-                  />
-                  M’entendre dans le casque
-                </label>
-                {prefs.monitor && (
-                  <>
-                    <span>
-                      Volume du retour <strong>{Math.round(prefs.monitorVolume * 100)} %</strong>
-                    </span>
+              <span className="setting-help">
+                {prefs.micMode === "headphones"
+                  ? "Recommandé : le micro reçoit votre voix brute, sans aucun filtrage."
+                  : "L’annulation d’écho retire le piano du micro, mais elle peut aussi étouffer votre voix pendant la lecture. Un casque donne de bien meilleurs résultats."}
+                {micOn && echoActive !== null && <> Annulation d’écho : {echoActive ? "active" : "désactivée"}.</>}
+              </span>
+              {prefs.micMode === "headphones" && (
+                <div className="sub-setting">
+                  <label className="check">
                     <input
-                      id="monitor-volume"
-                      type="range"
-                      min={0}
-                      max={1.5}
-                      step={0.05}
-                      value={prefs.monitorVolume}
-                      onChange={(e) => setPref("monitorVolume", +e.target.value)}
+                      id="monitor"
+                      type="checkbox"
+                      checked={prefs.monitor}
+                      onChange={(e) => setPref("monitor", e.target.checked)}
                     />
-                    <span className="small muted">
-                      En Bluetooth, le retour arrive avec du retard (effet d’écho) : un casque filaire est préférable.
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-            <div className="field">
-              <span>
-                Exigence <strong>± {tol.good} cents</strong>
+                    M’entendre dans le casque
+                  </label>
+                  {prefs.monitor && (
+                    <>
+                      <label className="setting-title" htmlFor="monitor-volume">
+                        Volume du retour <span className="setting-val">{Math.round(prefs.monitorVolume * 100)} %</span>
+                      </label>
+                      <input
+                        id="monitor-volume"
+                        type="range"
+                        min={0}
+                        max={1.5}
+                        step={0.05}
+                        value={prefs.monitorVolume}
+                        onChange={(e) => setPref("monitorVolume", +e.target.value)}
+                      />
+                      <span className="setting-help">
+                        En Bluetooth, le retour arrive avec du retard (effet d’écho) : un casque filaire est préférable.
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="setting">
+              <span className="setting-title">
+                Exigence <span className="setting-val">± {tol.good} cents</span>
               </span>
               <div className="seg">
                 {STRICTNESS_LABELS.map(([id, label]) => (
@@ -1061,10 +1078,11 @@ export function App() {
                 ))}
               </div>
             </div>
-            <div className="field">
-              <span className="field-head">
+
+            <div className="setting">
+              <span className="setting-title">
                 <span>
-                  Retard de la voix (réaction + micro) <strong>{prefs.latencyMs} ms</strong>
+                  Retard de la voix <span className="setting-val">{prefs.latencyMs} ms</span>
                 </span>
                 <button type="button" className="chip-btn small-chip" onClick={() => openTest("voice")}>
                   Tester
@@ -1078,16 +1096,11 @@ export function App() {
                 step={10}
                 value={prefs.latencyMs}
                 onChange={(e) => setPref("latencyMs", +e.target.value)}
+                aria-label="Retard de la voix"
               />
+              <span className="setting-help">Temps entre la note entendue et votre voix captée (réaction + micro).</span>
             </div>
-            <p className="muted small hint">
-              {prefs.micMode === "headphones"
-                ? "Recommandé : le micro reçoit votre voix brute, sans aucun filtrage."
-                : "L’annulation d’écho retire le piano du micro, mais elle peut aussi étouffer votre voix pendant la lecture. Un casque donne de bien meilleurs résultats."}
-              {micOn && echoActive !== null && (
-                <> Annulation d’écho : {echoActive ? "active" : "désactivée"}.</>
-              )}
-            </p>
+
             {gradedCount > 0 && (
               <div className="session">
                 <div className="session-score">
