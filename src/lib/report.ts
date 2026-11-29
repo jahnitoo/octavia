@@ -41,7 +41,6 @@ export interface Report {
 const MIN_GROUP = 3;
 
 const ZONE_ARTICLE: Record<string, string> = { Grave: "le grave", Médium: "le médium", Aigu: "l’aigu" };
-const ZONE_ARTICLE_OK: Record<string, string> = { Grave: "dans le grave", Médium: "dans le médium", Aigu: "dans l’aigu" };
 
 const INTERVALS: Record<number, string> = {
   1: "demi-ton",
@@ -116,7 +115,11 @@ export function buildReport(
   const missed = all.length - heard.length;
   const octaveErrors = heard.filter((n) => n.grade.verdict === "octave").length;
 
-  const cents = heard.filter((n) => n.grade.verdict !== "octave").map((n) => n.grade.cents).sort((a, b) => a - b);
+  // Tendance de justesse : seulement sur les notes justes ou presque (une fausse note n'est pas une tendance).
+  const cents = heard
+    .filter((n) => n.grade.verdict === "good" || n.grade.verdict === "near")
+    .map((n) => n.grade.cents)
+    .sort((a, b) => a - b);
   const biasCents = cents.length >= MIN_GROUP ? cents[Math.floor(cents.length / 2)] : null;
 
   // Sens : chaque note jugée selon qu'on y arrive en montant ou en descendant.
@@ -161,10 +164,13 @@ export function buildReport(
   }
   const worstTransitions = transitions.filter((g) => g.score < 70).sort((a, b) => a.score - b.score).slice(0, 3);
 
-  // Tonalités.
+  // Tonalités : seulement celles nettement sous le niveau global (si tout est raté pareil, ça n'aide pas).
   const worstKeys = roots
     .map((root, rep) => ({ rep, root, score: scoreOf(grades[rep] ?? []) }))
-    .filter((k): k is { rep: number; root: number; score: number } => k.score !== null && k.score < 70)
+    .filter(
+      (k): k is { rep: number; root: number; score: number } =>
+        k.score !== null && k.score < 70 && score !== null && k.score <= score - 15,
+    )
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
 
@@ -185,7 +191,7 @@ export function buildReport(
     const [bad, ok] = up.score < down.score ? [up, down] : [down, up];
     gaps.push({
       gap: ok.score - bad.score,
-      text: `La difficulté est ${bad === up ? "dans la montée" : "dans la descente"} : ${bad.score} % contre ${ok.score} % ${bad === up ? "en descente" : "en montée"}.`,
+      text: `Plus difficile ${bad === up ? "en montée" : "en descente"} : ${bad.score} % contre ${ok.score} %.`,
     });
   }
   if (register.length >= 2) {
@@ -195,39 +201,39 @@ export function buildReport(
     if (ok.score - bad.score >= 15) {
       gaps.push({
         gap: ok.score - bad.score,
-        text: `Ça décroche dans ${ZONE_ARTICLE[bad.label.split(" ")[0]]} ${bad.label.slice(bad.label.indexOf("("))} : ${bad.score} % contre ${ok.score} % ${ZONE_ARTICLE_OK[ok.label.split(" ")[0]]}.`,
+        text: `Ça décroche dans ${ZONE_ARTICLE[bad.label.split(" ")[0]]} ${bad.label.slice(bad.label.indexOf("("))} : ${bad.score} % contre ${ok.score} %.`,
       });
     }
   }
   if (worstTransitions[0] && score !== null && score - worstTransitions[0].score >= 20) {
     gaps.push({
       gap: (score - worstTransitions[0].score) * 0.6,
-      text: `Le passage le plus fragile est ${worstTransitions[0].label} : ${worstTransitions[0].score} % de réussite.`,
+      text: `Passage fragile : ${worstTransitions[0].label}, ${worstTransitions[0].score} %.`,
     });
   }
   gaps.sort((a, b) => b.gap - a.gap);
 
   let headline: string;
   if (score === null) headline = "Pas assez de notes entendues pour faire un bilan.";
-  else if (score >= 90) headline = gaps[0] ? `Excellent. Seul point faible : ${lower(gaps[0].text)}` : "Excellent, justesse solide sur tout l’exercice.";
-  else if (score >= 70) headline = gaps[0] ? `Bon travail. ${gaps[0].text}` : "Bon travail, sans faiblesse marquée : c’est la régularité qui fera la différence.";
-  else if (score >= 50) headline = gaps[0] ? `En progrès. ${gaps[0].text}` : "En progrès, les erreurs sont réparties sur tout l’exercice.";
-  else headline = gaps[0] ? `Exercice difficile pour l’instant. ${gaps[0].text}` : "Exercice difficile pour l’instant : essayez à vitesse réduite.";
+  else if (score >= 90) headline = gaps[0] ? `Excellent. Seul point faible : ${lower(gaps[0].text)}` : "Excellent, justesse solide partout.";
+  else if (score >= 70) headline = gaps[0] ? `Bon travail. ${gaps[0].text}` : "Bon travail, sans faiblesse marquée.";
+  else if (score >= 50) headline = gaps[0] ? `En progrès. ${gaps[0].text}` : "En progrès, erreurs réparties sur tout l’exercice.";
+  else headline = gaps[0] ? `Difficile pour l’instant. ${gaps[0].text}` : "Difficile pour l’instant : ralentissez.";
 
   for (const g of gaps.slice(1)) tips.push(g.text);
   if (biasCents !== null && Math.abs(biasCents) >= 15) {
     tips.push(
-      `Tendance à chanter ${biasCents < 0 ? "trop bas" : "trop haut"} (${biasCents > 0 ? "+" : ""}${biasCents} cents en moyenne) : ${
-        biasCents < 0 ? "visez le haut de la note, surtout en fin de phrase" : "relâchez, laissez la note se poser"
+      `Tendance ${biasCents < 0 ? "trop bas" : "trop haut"} (${biasCents > 0 ? "+" : ""}${biasCents} cents) : ${
+        biasCents < 0 ? "visez le haut de la note" : "relâchez, laissez la note se poser"
       }.`,
     );
   }
-  if (octaveErrors >= 2) tips.push(`${octaveErrors} notes chantées à la mauvaise octave : vérifiez le registre de départ.`);
+  if (octaveErrors >= 2) tips.push(`${octaveErrors} notes à la mauvaise octave.`);
   if (all.length && missed / all.length >= 0.2) {
-    tips.push(`${missed} notes non entendues : chantez plus fort ou vérifiez le retard de la voix.`);
+    tips.push(`${missed} notes non entendues : chantez plus fort ou refaites le test micro.`);
   }
   if (score !== null && score < 60 && !tips.some((t) => t.includes("vitesse"))) {
-    tips.push("Passez à 0,75× ou 0,5× pour fixer les intervalles, puis remontez.");
+    tips.push("Essayez à 0,75×, puis remontez.");
   }
 
   return {
@@ -243,7 +249,7 @@ export function buildReport(
     worstKeys,
     worstNotes,
     headline,
-    tips: tips.slice(0, 4),
+    tips: tips.slice(0, 2),
   };
 }
 
