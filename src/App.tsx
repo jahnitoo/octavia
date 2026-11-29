@@ -3,6 +3,7 @@ import { getMicPermission, listInputs, Mic, MicError, type MicErrorCode } from "
 import { Player, type PlayState, type PlayerSettings } from "./audio/player";
 import { LatencyTest, type TestKind } from "./components/LatencyTest";
 import { Piano } from "./components/Piano";
+import { SafeSlider } from "./components/SafeSlider";
 import { PianoRoll, type TracePoint } from "./components/PianoRoll";
 import { ReportScreen } from "./components/ReportScreen";
 import {
@@ -256,7 +257,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (test || reportState) return; // écran de test ou bilan ouvert : il gère ses propres touches
-      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      if ((e.target as HTMLElement).closest("input, textarea, select, [role=slider]")) return;
       if (e.code === "Space" || e.key === "k") {
         e.preventDefault();
         togglePlay();
@@ -879,17 +880,18 @@ export function App() {
             </div>
 
             <div className="setting">
-              <label className="setting-title" htmlFor="volume">
+              <span className="setting-title">
                 Volume <span className="setting-val">{Math.round(prefs.volume * 100)} %</span>
-              </label>
-              <input
+              </span>
+              <SafeSlider
                 id="volume"
-                type="range"
+                value={prefs.volume}
                 min={0}
                 max={1}
                 step={0.01}
-                value={prefs.volume}
-                onChange={(e) => setPref("volume", +e.target.value)}
+                onChange={(v) => setPref("volume", v)}
+                ariaLabel="Volume"
+                valueText={`${Math.round(prefs.volume * 100)} %`}
               />
             </div>
 
@@ -931,15 +933,15 @@ export function App() {
                   Tester
                 </button>
               </span>
-              <input
+              <SafeSlider
                 id="av-offset-range"
-                type="range"
+                value={prefs.avOffsetMs}
                 min={-1000}
                 max={1000}
                 step={10}
-                value={prefs.avOffsetMs}
-                onChange={(e) => setAvOffset(+e.target.value)}
-                aria-label="Synchro image / son"
+                onChange={setAvOffset}
+                ariaLabel="Synchro image / son"
+                valueText={`${prefs.avOffsetMs} ms`}
               />
               <div className="range-ends small muted">
                 <span>← Retarder le son</span>
@@ -1050,17 +1052,18 @@ export function App() {
                   </label>
                   {prefs.monitor && (
                     <>
-                      <label className="setting-title" htmlFor="monitor-volume">
+                      <span className="setting-title">
                         Volume du retour <span className="setting-val">{Math.round(prefs.monitorVolume * 100)} %</span>
-                      </label>
-                      <input
+                      </span>
+                      <SafeSlider
                         id="monitor-volume"
-                        type="range"
+                        value={prefs.monitorVolume}
                         min={0}
                         max={1.5}
                         step={0.05}
-                        value={prefs.monitorVolume}
-                        onChange={(e) => setPref("monitorVolume", +e.target.value)}
+                        onChange={(v) => setPref("monitorVolume", v)}
+                        ariaLabel="Volume du retour"
+                        valueText={`${Math.round(prefs.monitorVolume * 100)} %`}
                       />
                       <span className="setting-help">
                         En Bluetooth, le retour arrive avec du retard (effet d’écho) : un casque filaire est préférable.
@@ -1098,15 +1101,15 @@ export function App() {
                   Tester
                 </button>
               </span>
-              <input
+              <SafeSlider
                 id="latency"
-                type="range"
+                value={prefs.latencyMs}
                 min={0}
                 max={MAX_LATENCY_MS}
                 step={10}
-                value={prefs.latencyMs}
-                onChange={(e) => setPref("latencyMs", +e.target.value)}
-                aria-label="Retard de la voix"
+                onChange={(v) => setPref("latencyMs", v)}
+                ariaLabel="Retard de la voix"
+                valueText={`${prefs.latencyMs} ms`}
               />
               <span className="setting-help">Temps entre la note entendue et votre voix captée (réaction + micro).</span>
             </div>

@@ -1709,3 +1709,48 @@ input[type="range"] {
 .transport-pills {
   justify-content: center;
 }
+
+/* ---------- Curseur anti-accroche ---------- */
+.safe-slider {
+  position: relative;
+  height: 32px;
+  margin: 0 11px;
+  touch-action: pan-y;
+}
+.safe-track {
+  position: absolute;
+  left: -11px;
+  right: -11px;
+  top: 13px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+.safe-fill {
+  position: absolute;
+  left: -11px;
+  top: 13px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.safe-thumb {
+  position: absolute;
+  top: 5px;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255, 176, 59, 0.18);
+  cursor: grab;
+  touch-action: pan-y;
+}
+.safe-thumb:active {
+  cursor: grabbing;
+  box-shadow: 0 0 0 8px rgba(255, 176, 59, 0.25);
+}
+.safe-thumb:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
