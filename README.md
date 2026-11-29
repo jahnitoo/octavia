@@ -1,4 +1,6 @@
-# Octavia
+# Holy Pitch!
+
+*(anciennement Octavia, son nom de code : les clés de stockage local `octavia.*` sont gardées pour ne pas perdre les réglages.)*
 
 Appli web d'entraînement vocal, façon Vocalista : vocalises transposées demi-ton par demi-ton, piano de référence, évaluation de la justesse note par note au micro.
 

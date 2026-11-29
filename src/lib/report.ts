@@ -266,6 +266,7 @@ export interface HistoryEntry {
   speed: number;
 }
 
+// Clé historique (nom de code Octavia) gardée : la changer effacerait l'historique des séances.
 const HISTORY_KEY = "octavia.history.v1";
 
 export function loadHistory(exerciseId: string): HistoryEntry[] {

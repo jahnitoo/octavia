@@ -6,7 +6,7 @@ export function micHelp(isMac: boolean): Record<MicErrorCode, { title: string; s
     iframe: {
       title: "Cet aperçu bloque le micro.",
       steps: [
-        "Téléchargez le fichier Octavia.html sur votre ordinateur.",
+        "Ouvrez l’appli dans Chrome à son adresse web plutôt que dans cet aperçu.",
         "Ouvrez-le depuis le dossier Téléchargements avec Chrome (clic droit → Ouvrir avec → Google Chrome).",
         "Cliquez sur « Activer le micro » puis sur « Autoriser » dans la fenêtre de Chrome.",
       ],

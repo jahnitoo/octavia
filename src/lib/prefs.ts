@@ -57,6 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   monitorVolume: 0.6,
 };
 
+// Clé historique (nom de code Octavia) gardée telle quelle : la changer effacerait les réglages enregistrés.
 export const PREFS_KEY = "octavia.prefs.v1";
 
 export function loadPrefs(): Prefs {

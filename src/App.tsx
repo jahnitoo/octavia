@@ -482,7 +482,7 @@ export function App() {
               strokeLinejoin="round"
             />
           </svg>
-          <span>Octavia</span>
+          <span>Holy Pitch!</span>
           <span className="version" title={`Commit ${__COMMIT__}`}>
             v{__APP_VERSION__} · {__BUILD_DATE__}
           </span>
