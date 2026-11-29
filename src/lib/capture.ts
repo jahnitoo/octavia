@@ -72,10 +72,6 @@ export class CaptureTimeline {
     return null;
   }
 
-  samplesSince(t: number): PitchSample[] {
-    return this.samples.filter((s) => s.t >= t);
-  }
-
   clearWindows(): void {
     this.windows = [];
   }
@@ -84,27 +80,4 @@ export class CaptureTimeline {
     this.windows = [];
     this.samples = [];
   }
-}
-
-/**
- * Mesure de latence : instant où la voix se cale sur la note jouée à `playedAt`.
- * Critère : 3 trames consécutives à moins de 1,5 demi-ton de la note (octave libre).
- */
-export function detectOnset(samples: PitchSample[], note: number, playedAt: number, maxMs = MAX_LATENCY_MS + 500): number | null {
-  const near = (m: number) => {
-    const d = (((m - note) % 12) + 18) % 12 - 6; // écart ramené dans [-6, 6[
-    return Math.abs(d) <= 1.5;
-  };
-  for (let i = 0; i + 2 < samples.length; i++) {
-    const s = samples[i];
-    if (s.t < playedAt) continue;
-    if (s.t > playedAt + maxMs) break;
-    if (near(s.midi) && near(samples[i + 1].midi) && near(samples[i + 2].midi)) return s.t - playedAt;
-  }
-  return null;
-}
-
-export function median(values: number[]): number {
-  const v = [...values].sort((a, b) => a - b);
-  return v[Math.floor(v.length / 2)];
 }

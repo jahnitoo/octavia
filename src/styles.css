@@ -1034,3 +1034,147 @@ input[type="range"] {
   justify-content: space-between;
   margin-top: -4px;
 }
+
+/* ---------- Écrans de test de latence ---------- */
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.small-chip {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.test-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+    max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+}
+.test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+}
+.test-head h2 {
+  margin: 0;
+  font: 700 18px/1.2 var(--font-display);
+}
+.test-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+.test-body p {
+  margin: 0;
+}
+.test-body .field {
+  width: 100%;
+  text-align: left;
+}
+.test-start {
+  margin-top: 8px;
+}
+.beat-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--hot);
+  animation: beat 0.35s ease-out forwards;
+}
+@keyframes beat {
+  from {
+    transform: scale(1.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0.25;
+  }
+}
+.tap-pad,
+.voice-pad {
+  width: min(78vw, 300px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.voice-pad {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  color: var(--ink);
+  grid-template-rows: 1fr auto;
+  padding: 30px 40px;
+}
+.voice-pad .level {
+  width: 100%;
+}
+.tap-pulse {
+  font: 800 34px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  animation: tap 0.25s ease-out;
+}
+@keyframes tap {
+  from {
+    transform: scale(1.25);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.test-stats {
+  display: flex;
+  gap: 28px;
+  justify-content: center;
+}
+.test-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.test-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.test-progress span {
+  display: block;
+  height: 100%;
+  background: var(--good);
+  transition: width 0.2s;
+}
+.test-unit {
+  font-size: 0.35em;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.test-body .link-btn {
+  align-self: center;
+}

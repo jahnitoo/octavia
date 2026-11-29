@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMicPermission, listInputs, Mic, MicError, type MicErrorCode } from "./audio/mic";
 import { Player, type PlayState, type PlayerSettings } from "./audio/player";
+import { LatencyTest, type TestKind } from "./components/LatencyTest";
 import { Piano } from "./components/Piano";
 import {
   buildRoots,
@@ -13,7 +14,7 @@ import {
   VOICES,
   type Exercise,
 } from "./lib/exercises";
-import { CaptureTimeline, detectOnset, MAX_LATENCY_MS, median, type NoteWindow } from "./lib/capture";
+import { CaptureTimeline, MAX_LATENCY_MS, type NoteWindow } from "./lib/capture";
 import { gradeNote, scoreOf, STRICTNESS_LABELS, TOLERANCES, type Grade } from "./lib/grading";
 import { micHelp } from "./lib/micHelp";
 import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
@@ -60,6 +61,8 @@ export function App() {
   const [noteIdx, setNoteIdx] = useState<number | null>(null);
   const [activeKeys, setActiveKeys] = useState<Set<number>>(new Set());
   const [inChord, setInChord] = useState(false);
+  /** Écran de test de latence ouvert (image ou micro). */
+  const [test, setTest] = useState<TestKind | null>(null);
 
   const settings: PlayerSettings = {
     exercise,
@@ -233,6 +236,7 @@ export function App() {
   // ---------- Raccourcis clavier ----------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (test) return; // écran de test ouvert : il gère ses propres touches
       if ((e.target as HTMLElement).closest("input, textarea, select")) return;
       if (e.code === "Space" || e.key === "k") {
         e.preventDefault();
@@ -245,7 +249,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay, goTo, stepSpeed, rep]);
+  }, [togglePlay, goTo, stepSpeed, rep, test]);
 
   // ---------- Micro ----------
   const [micOn, setMicOn] = useState(false);
@@ -282,6 +286,7 @@ export function App() {
     mic
       .start((freq, lvl, t) => {
         setLevel(lvl);
+        voiceListenerRef.current?.(lvl, t);
         if (freq === null) {
           smoothRef.current = [];
           setSungMidi(null);
@@ -316,44 +321,13 @@ export function App() {
     setPref("micMode", mode);
     if (micOn) startMic(deviceId || undefined, mode);
   };
-  // ---------- Mesure de latence ----------
-  const [calib, setCalib] = useState<{ step: number; total: number; result?: number; error?: string } | null>(null);
-  const calibRunning = !!calib && calib.result === undefined && !calib.error;
-  const calibrate = async () => {
-    if (!micOn || calibRunning) return;
-    if (player.state !== "idle") stopAll();
-    const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
-    const base = roots[rep] ?? prefs.start;
-    const notes = [base, base + 4, base + 7, base + 4, base];
-    const deltas: number[] = [];
-    for (let i = 0; i < notes.length; i++) {
-      setCalib({ step: i + 1, total: notes.length });
-      await sleep(900);
-      const playedAt = performance.now();
-      player.preview(notes[i]);
-      await sleep(MAX_LATENCY_MS + 600);
-      const d = detectOnset(timelineRef.current.samplesSince(playedAt), notes[i], playedAt);
-      // Le retard du son dans le casque est déjà absorbé par la synchro image / son : on ne garde que le reste.
-      if (d !== null) deltas.push(Math.max(0, d - Math.max(0, prefs.avOffsetMs)));
-    }
-    if (deltas.length < 3) {
-      setCalib({
-        step: notes.length,
-        total: notes.length,
-        error: `Je ne vous ai entendu que sur ${deltas.length} note(s) sur ${notes.length}. Recommencez en chantant « a » dès que la note sonne.`,
-      });
-      return;
-    }
-    const ms = Math.max(0, Math.min(MAX_LATENCY_MS, Math.round(median(deltas) / 10) * 10));
-    setPref("latencyMs", ms);
-    setCalib({ step: notes.length, total: notes.length, result: ms });
+  // ---------- Écrans de test de latence ----------
+  const voiceListenerRef = useRef<((level: number, t: number) => void) | null>(null);
+  const openTest = (kind: TestKind) => {
+    stopAll();
+    if (kind === "voice" && !micOn) startMic(deviceId || undefined);
+    setTest(kind);
   };
-
-  // Retour voix : seulement au casque, sinon larsen garanti avec des haut-parleurs.
-  const monitorLevel = micOn && prefs.micMode === "headphones" && prefs.monitor ? prefs.monitorVolume : 0;
-  useEffect(() => {
-    micRef.current?.setMonitor(monitorLevel);
-  }, [monitorLevel, micOn]);
 
   const toggleMic = () => (micOn ? stopMic() : startMic(deviceId || undefined));
   useEffect(() => () => micRef.current?.stop(), []);
@@ -878,7 +852,12 @@ export function App() {
               </div>
             </div>
             <div className="field">
-              <span>Synchro image / son</span>
+              <span className="field-head">
+                Synchro image / son
+                <button type="button" className="chip-btn small-chip" onClick={() => openTest("image")}>
+                  Tester
+                </button>
+              </span>
               <input
                 id="av-offset-range"
                 type="range"
@@ -1035,8 +1014,13 @@ export function App() {
               </div>
             </div>
             <div className="field">
-              <span>
-                Retard de la voix (réaction + micro) <strong>{prefs.latencyMs} ms</strong>
+              <span className="field-head">
+                <span>
+                  Retard de la voix (réaction + micro) <strong>{prefs.latencyMs} ms</strong>
+                </span>
+                <button type="button" className="chip-btn small-chip" onClick={() => openTest("voice")}>
+                  Tester
+                </button>
               </span>
               <input
                 id="latency"
@@ -1047,24 +1031,6 @@ export function App() {
                 value={prefs.latencyMs}
                 onChange={(e) => setPref("latencyMs", +e.target.value)}
               />
-              <div className="latency-actions">
-                <button
-                  type="button"
-                  className={"chip-btn" + (calibRunning ? " on" : "")}
-                  onClick={calibrate}
-                  disabled={!micOn || calibRunning}
-                  title={micOn ? "5 notes jouées, chantez-les dès que vous les entendez" : "Activez le micro d’abord"}
-                >
-                  {calibRunning ? `Note ${calib!.step}/${calib!.total}…` : "Mesurer"}
-                </button>
-              </div>
-              {calib && (
-                <span className={"small" + (calib.error ? " error" : "")}>
-                  {calibRunning
-                    ? "Chantez chaque note sur « a » dès que vous l’entendez."
-                    : (calib.error ?? `Latence mesurée : ${calib.result} ms, appliquée.`)}
-                </span>
-              )}
             </div>
             <p className="muted small hint">
               {prefs.micMode === "headphones"
@@ -1150,6 +1116,18 @@ export function App() {
 
         </aside>
       </main>
+
+      {test && (
+        <LatencyTest
+          kind={test}
+          volume={prefs.volume}
+          avOffsetMs={prefs.avOffsetMs}
+          micReady={micOn}
+          setVoiceListener={(fn) => (voiceListenerRef.current = fn)}
+          onApply={(ms) => (test === "image" ? setAvOffset(ms) : setPref("latencyMs", Math.min(MAX_LATENCY_MS, ms)))}
+          onClose={() => setTest(null)}
+        />
+      )}
     </div>
   );
 }
