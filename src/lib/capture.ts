@@ -20,7 +20,9 @@ export interface NoteWindow {
   createdAt: number;
 }
 
-const KEEP_MS = 6000;
+/** Latence max réglable dans l'UI. */
+export const MAX_LATENCY_MS = 2000;
+const KEEP_MS = 8000;
 const STALE_WINDOW_MS = 15000;
 
 export class CaptureTimeline {
@@ -53,8 +55,9 @@ export class CaptureTimeline {
     return null;
   }
 
-  /** Retire la fenêtre et renvoie les hauteurs captées pendant celle-ci. */
-  collect(w: NoteWindow): number[] {
+  /** Retire la fenêtre et renvoie les hauteurs captées, ou null si elle a été annulée (saut, arrêt). */
+  collect(w: NoteWindow): number[] | null {
+    if (!this.windows.includes(w)) return null;
     this.windows = this.windows.filter((x) => x !== w);
     const end = w.end ?? Infinity;
     return this.samples.filter((s) => s.t >= w.start && s.t <= end).map((s) => s.midi);
@@ -87,7 +90,7 @@ export class CaptureTimeline {
  * Mesure de latence : instant où la voix se cale sur la note jouée à `playedAt`.
  * Critère : 3 trames consécutives à moins de 1,5 demi-ton de la note (octave libre).
  */
-export function detectOnset(samples: PitchSample[], note: number, playedAt: number, maxMs = 1500): number | null {
+export function detectOnset(samples: PitchSample[], note: number, playedAt: number, maxMs = MAX_LATENCY_MS + 500): number | null {
   const near = (m: number) => {
     const d = (((m - note) % 12) + 18) % 12 - 6; // écart ramené dans [-6, 6[
     return Math.abs(d) <= 1.5;

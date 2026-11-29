@@ -14,7 +14,7 @@ import {
   VOICES,
   type Exercise,
 } from "./lib/exercises";
-import { CaptureTimeline, detectOnset, median, type NoteWindow } from "./lib/capture";
+import { CaptureTimeline, detectOnset, MAX_LATENCY_MS, median, type NoteWindow } from "./lib/capture";
 import { gradeNote, scoreOf, STRICTNESS_LABELS, TOLERANCES, type Grade } from "./lib/grading";
 import { micHelp } from "./lib/micHelp";
 import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
@@ -90,7 +90,7 @@ export function App() {
   /** Évalue une note une fois sa fenêtre (décalée de la latence) écoulée. */
   const gradeWindow = (w: NoteWindow) => {
     const samples = timelineRef.current.collect(w);
-    if (!micOnRef.current || (repResetRef.current[w.rep] ?? 0) > w.createdAt) return;
+    if (!samples || !micOnRef.current || (repResetRef.current[w.rep] ?? 0) > w.createdAt) return;
     const grade = gradeNote(samples, w.target, tolRef.current);
     setGrades((prev) => {
       const arr = [...(prev[w.rep] ?? [])];
@@ -327,7 +327,7 @@ export function App() {
       await sleep(900);
       const playedAt = performance.now();
       player.preview(notes[i]);
-      await sleep(1600);
+      await sleep(MAX_LATENCY_MS + 600);
       const d = detectOnset(timelineRef.current.samplesSince(playedAt), notes[i], playedAt);
       if (d !== null) deltas.push(d);
     }
@@ -339,7 +339,7 @@ export function App() {
       });
       return;
     }
-    const ms = Math.max(0, Math.min(800, Math.round(median(deltas) / 10) * 10));
+    const ms = Math.max(0, Math.min(MAX_LATENCY_MS, Math.round(median(deltas) / 10) * 10));
     setPref("latencyMs", ms);
     setCalib({ step: notes.length, total: notes.length, result: ms });
   };
@@ -968,7 +968,7 @@ export function App() {
                 id="latency"
                 type="range"
                 min={0}
-                max={800}
+                max={MAX_LATENCY_MS}
                 step={10}
                 value={prefs.latencyMs}
                 onChange={(e) => setPref("latencyMs", +e.target.value)}
