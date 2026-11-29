@@ -1773,11 +1773,11 @@ input[type="range"] {
     opacity: 0.45;
   }
 }
-.pill.voice {
+.pill.take {
   border-color: var(--voice);
   color: var(--voice);
 }
-.pill.voice.on {
+.pill.take.on {
   background: var(--voice);
   color: var(--well);
 }

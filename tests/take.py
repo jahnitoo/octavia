@@ -22,7 +22,7 @@ with sync_playwright() as p:
     info = pg.evaluate(f"fetch('{href}').then(r=>r.blob()).then(b=>[b.size, b.type])")
     print("bilan -> prise:", info, name)
     pg.get_by_role("button", name="▶ Réécouter la prise").click(); pg.wait_for_timeout(800)
-    print("lecture de la prise ->", pg.locator(".report-take .pill.voice").inner_text())
+    print("lecture de la prise ->", pg.locator(".report-take .pill.take").inner_text())
     pg.get_by_role("button", name="Fermer", exact=True).last.click(); pg.wait_for_timeout(300)
     pg.locator(".preset-arrow").last.click(); pg.wait_for_timeout(400)
     print("changement d'exercice -> Réécouter:", replay().count())

@@ -121,7 +121,7 @@ export function ReportScreen({
 
         {takeUrl && (
           <div className="report-take">
-            <button type="button" className={"pill voice" + (replaying ? " on" : "")} onClick={onReplay}>
+            <button type="button" className={"pill take" + (replaying ? " on" : "")} onClick={onReplay}>
               {replaying ? "Arrêter l’écoute" : "▶ Réécouter la prise"}
             </button>
             <a className="pill" href={takeUrl} download={takeName}>

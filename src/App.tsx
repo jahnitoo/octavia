@@ -772,7 +772,7 @@ export function App() {
                 Recommencer
               </button>
               {takeUrl && playState !== "playing" && (
-                <button type="button" className={"pill voice" + (replaying ? " on" : "")} onClick={toggleReplay}>
+                <button type="button" className={"pill take" + (replaying ? " on" : "")} onClick={toggleReplay}>
                   {replaying ? "Arrêter l’écoute" : "Réécouter"}
                 </button>
               )}
