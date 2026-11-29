@@ -96,6 +96,8 @@ export const EXERCISES: Exercise[] = [
   exercise("arp-octave-half", "1,5 octave : arpège, 5 notes, arpège", "Octave et demie", "1 3 5 8 10 12:2 11 10 9 8 5 3 1:3", { bpm: 100 }),
   exercise("octave-half-scale", "1,5 octave : arpège, gamme en descente", "Octave et demie",
     "1 3 5 8 10 12:2 11 10 9 8 7 6 5 4 3 2 1:3", { bpm: 112 }),
+  exercise("octave-half-seventh", "1,5 octave : arpège, descente avec 7e", "Octave et demie",
+    "1 3 5 8 10 12:2 10 8 7 5 3 1:3", { bpm: 100 }),
   exercise("octave-jump", "Saut d’octave 1-8-1", "Intervalles", "1:2 8:4 1:4", { bpm: 80 }),
   exercise("fifth-down", "Descente 5-4-3-2-1", "Intervalles", "5:2 4 3 2 1:4", { bpm: 84 }),
   exercise("staccato", "Staccato 1-3-5-8-5-3-1", "Agilité", "1 3 5 8 5 3 1:2", { articulation: 0.4, bpm: 112 }),
