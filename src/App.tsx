@@ -13,6 +13,7 @@ import {
   VOICES,
   type Exercise,
 } from "./lib/exercises";
+import { CaptureTimeline, detectOnset, median, type NoteWindow } from "./lib/capture";
 import { gradeNote, scoreOf, STRICTNESS_LABELS, TOLERANCES, type Grade } from "./lib/grading";
 import { micHelp } from "./lib/micHelp";
 import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
@@ -20,13 +21,6 @@ import { loadPrefs, savePrefs, type Prefs } from "./lib/prefs";
 
 /** Notes proposées dans les listes "Première tonalité" / "Note la plus haute" (C2 à C6). */
 const RANGE_OPTIONS = Array.from({ length: 49 }, (_, i) => 36 + i);
-
-interface Capture {
-  rep: number;
-  idx: number;
-  target: number;
-  samples: number[];
-}
 
 export function App() {
   // ---------- Préférences ----------
@@ -87,20 +81,23 @@ export function App() {
   // Lu depuis les callbacks audio : une ref évite de capturer une valeur périmée.
   const tolRef = useRef(tol);
   tolRef.current = tol;
-  const captureRef = useRef<Capture | null>(null);
+  const latRef = useRef(prefs.latencyMs);
+  latRef.current = prefs.latencyMs;
+  const timelineRef = useRef(new CaptureTimeline());
+  /** Instant de remise à zéro de chaque répétition : une fenêtre plus ancienne n'y écrit plus. */
+  const repResetRef = useRef<Record<number, number>>({});
 
-  /** Clôt la note en cours de capture et l'évalue. */
-  const finalizeCapture = () => {
-    const c = captureRef.current;
-    captureRef.current = null;
-    if (!c) return;
-    const grade = gradeNote(c.samples, c.target, tolRef.current);
+  /** Évalue une note une fois sa fenêtre (décalée de la latence) écoulée. */
+  const gradeWindow = (w: NoteWindow) => {
+    const samples = timelineRef.current.collect(w);
+    if (!micOnRef.current || (repResetRef.current[w.rep] ?? 0) > w.createdAt) return;
+    const grade = gradeNote(samples, w.target, tolRef.current);
     setGrades((prev) => {
-      const arr = [...(prev[c.rep] ?? [])];
-      arr[c.idx] = grade;
-      return { ...prev, [c.rep]: arr };
+      const arr = [...(prev[w.rep] ?? [])];
+      arr[w.idx] = grade;
+      return { ...prev, [w.rep]: arr };
     });
-    setLastGrade({ grade, target: c.target });
+    setLastGrade({ grade, target: w.target });
   };
   const resetScore = () => {
     setGrades({});
@@ -115,8 +112,10 @@ export function App() {
     player.onUi = (ev) => {
       switch (ev.type) {
         case "rep":
-          finalizeCapture();
-          if (micOnRef.current) setGrades((g) => ({ ...g, [ev.repIndex]: [] }));
+          if (micOnRef.current) {
+            repResetRef.current[ev.repIndex] = performance.now();
+            setGrades((g) => ({ ...g, [ev.repIndex]: [] }));
+          }
           setRep(ev.repIndex);
           setNoteIdx(null);
           setActiveKeys(new Set());
@@ -128,20 +127,21 @@ export function App() {
           break;
         }
         case "note":
-          finalizeCapture();
           if (micOnRef.current && ev.noteIndex !== undefined) {
-            captureRef.current = { rep: ev.repIndex, idx: ev.noteIndex, target: ev.midi!, samples: [] };
+            timelineRef.current.open(ev.repIndex, ev.noteIndex, ev.midi!, performance.now(), latRef.current);
           }
           setInChord(false);
           setNoteIdx(ev.noteIndex ?? null);
           setActiveKeys(new Set([ev.midi!]));
           break;
-        case "noteoff":
-          finalizeCapture();
+        case "noteoff": {
+          const lat = latRef.current;
+          const w = timelineRef.current.close(ev.repIndex, ev.noteIndex!, performance.now(), lat);
+          if (w) window.setTimeout(() => gradeWindow(w), lat + 80);
           setActiveKeys((s) => (s.size ? new Set() : s));
           break;
+        }
         case "end":
-          finalizeCapture();
           setNoteIdx(null);
           setActiveKeys(new Set());
           setInChord(false);
@@ -173,6 +173,7 @@ export function App() {
       setRep(target);
       setNoteIdx(null);
       setActiveKeys(new Set());
+      timelineRef.current.clearWindows();
       if (player.state === "playing") player.jump(target);
       else if (player.state === "paused") player.stop();
     },
@@ -181,6 +182,7 @@ export function App() {
 
   const stopAll = useCallback(() => {
     player.stop();
+    timelineRef.current.clearWindows();
     setRep(0);
     setNoteIdx(null);
     setActiveKeys(new Set());
@@ -234,7 +236,7 @@ export function App() {
     micRef.current?.stop();
     micRef.current = null;
     micOnRef.current = false;
-    captureRef.current = null;
+    timelineRef.current.clear();
     setMicOn(false);
     setSungMidi(null);
     setLevel(0);
@@ -245,7 +247,7 @@ export function App() {
     setMicError(null);
     const mic = new Mic();
     mic
-      .start((freq, lvl) => {
+      .start((freq, lvl, t) => {
         setLevel(lvl);
         if (freq === null) {
           smoothRef.current = [];
@@ -253,7 +255,7 @@ export function App() {
           return;
         }
         const midi = freqToMidi(freq);
-        captureRef.current?.samples.push(midi);
+        timelineRef.current.push(t, midi);
         // Médiane glissante sur 5 trames pour stabiliser l'accordeur.
         const buf = smoothRef.current;
         buf.push(midi);
@@ -279,6 +281,38 @@ export function App() {
     setPref("micMode", mode);
     if (micOn) startMic(deviceId || undefined, mode);
   };
+  // ---------- Mesure de latence ----------
+  const [calib, setCalib] = useState<{ step: number; total: number; result?: number; error?: string } | null>(null);
+  const calibRunning = !!calib && calib.result === undefined && !calib.error;
+  const calibrate = async () => {
+    if (!micOn || calibRunning) return;
+    if (player.state !== "idle") stopAll();
+    const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+    const base = roots[rep] ?? prefs.start;
+    const notes = [base, base + 4, base + 7, base + 4, base];
+    const deltas: number[] = [];
+    for (let i = 0; i < notes.length; i++) {
+      setCalib({ step: i + 1, total: notes.length });
+      await sleep(900);
+      const playedAt = performance.now();
+      player.preview(notes[i]);
+      await sleep(1600);
+      const d = detectOnset(timelineRef.current.samplesSince(playedAt), notes[i], playedAt);
+      if (d !== null) deltas.push(d);
+    }
+    if (deltas.length < 3) {
+      setCalib({
+        step: notes.length,
+        total: notes.length,
+        error: `Je ne vous ai entendu que sur ${deltas.length} note(s) sur ${notes.length}. Recommencez en chantant « a » dès que la note sonne.`,
+      });
+      return;
+    }
+    const ms = Math.max(0, Math.min(800, Math.round(median(deltas) / 10) * 10));
+    setPref("latencyMs", ms);
+    setCalib({ step: notes.length, total: notes.length, result: ms });
+  };
+
   const toggleMic = () => (micOn ? stopMic() : startMic(deviceId || undefined));
   useEffect(() => () => micRef.current?.stop(), []);
 
@@ -310,7 +344,8 @@ export function App() {
   /** Nom d'une note écrit selon sa propre tonalité (pour nommer une tonique). */
   const asKey = (m: number) => noteName(m, notation, accidental, m);
 
-  const target = noteIdx !== null ? root + exercise.notes[noteIdx].s : null;
+  // Cible de l'accordeur décalée de la latence : on compare la voix à la note qu'elle est censée chanter.
+  const target = micOn ? timelineRef.current.targetAt(performance.now()) : null;
   const sungRounded = sungMidi !== null ? Math.round(sungMidi) : null;
   const cents = sungMidi !== null && target !== null ? Math.round((sungMidi - target) * 100) : null;
   const realBpm = Math.round(prefs.bpm * prefs.speed);
@@ -899,6 +934,44 @@ export function App() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="field">
+              <span>
+                Latence casque + réaction <strong>{prefs.latencyMs} ms</strong>
+              </span>
+              <input
+                id="latency"
+                type="range"
+                min={0}
+                max={800}
+                step={10}
+                value={prefs.latencyMs}
+                onChange={(e) => setPref("latencyMs", +e.target.value)}
+              />
+              <div className="latency-actions">
+                <button type="button" className="chip-btn" onClick={() => setPref("latencyMs", 120)}>
+                  Filaire
+                </button>
+                <button type="button" className="chip-btn" onClick={() => setPref("latencyMs", 300)}>
+                  Bluetooth
+                </button>
+                <button
+                  type="button"
+                  className={"chip-btn" + (calibRunning ? " on" : "")}
+                  onClick={calibrate}
+                  disabled={!micOn || calibRunning}
+                  title={micOn ? "5 notes jouées, chantez-les dès que vous les entendez" : "Activez le micro d’abord"}
+                >
+                  {calibRunning ? `Note ${calib!.step}/${calib!.total}…` : "Mesurer"}
+                </button>
+              </div>
+              {calib && (
+                <span className={"small" + (calib.error ? " error" : "")}>
+                  {calibRunning
+                    ? "Chantez chaque note sur « a » dès que vous l’entendez."
+                    : (calib.error ?? `Latence mesurée : ${calib.result} ms, appliquée.`)}
+                </span>
+              )}
             </div>
             <p className="muted small hint">
               {prefs.micMode === "headphones"

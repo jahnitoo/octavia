@@ -24,6 +24,8 @@ export interface Prefs {
   micMode: "headphones" | "speakers";
   /** Tolérance de justesse. */
   strictness: Strictness;
+  /** Décalage entre la note jouée et la voix captée (casque, réaction, micro), en ms. */
+  latencyMs: number;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -44,6 +46,7 @@ export const DEFAULT_PREFS: Prefs = {
   customMode: "major",
   micMode: "headphones",
   strictness: "souple",
+  latencyMs: 120,
 };
 
 export const PREFS_KEY = "octavia.prefs.v1";

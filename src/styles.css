@@ -870,3 +870,12 @@ kbd {
   background: var(--good);
   transition: width 0.06s;
 }
+
+.latency-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.field .error {
+  margin: 0;
+}

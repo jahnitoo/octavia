@@ -26,7 +26,8 @@ export async function listInputs(): Promise<MediaDeviceInfo[]> {
 }
 
 /** freq en Hz (null = rien de chanté), level entre 0 et 1. */
-export type FrameHandler = (freq: number | null, level: number) => void;
+/** freq en Hz (null = rien de chanté), level entre 0 et 1, t = performance.now() de la trame. */
+export type FrameHandler = (freq: number | null, level: number, t: number) => void;
 
 export class Mic {
   private ctx: AudioContext | null = null;
@@ -93,7 +94,7 @@ export class Mic {
       analyser.getFloatTimeDomainData(buf);
       let peak = 0;
       for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i]));
-      onFrame(detectPitch(buf, sampleRate), Math.min(1, peak * 2.5));
+      onFrame(detectPitch(buf, sampleRate), Math.min(1, peak * 2.5), performance.now());
       this.raf = requestAnimationFrame(loop);
     };
     loop();
