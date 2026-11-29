@@ -13,7 +13,7 @@ import {
   VOICES,
   type Exercise,
 } from "./lib/exercises";
-import { gradeNote, scoreOf, type Grade } from "./lib/grading";
+import { gradeNote, scoreOf, STRICTNESS_LABELS, TOLERANCES, type Grade } from "./lib/grading";
 import { micHelp } from "./lib/micHelp";
 import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
 import { loadPrefs, savePrefs, type Prefs } from "./lib/prefs";
@@ -83,6 +83,10 @@ export function App() {
   const [grades, setGrades] = useState<Record<number, (Grade | undefined)[]>>({});
   const [lastGrade, setLastGrade] = useState<{ grade: Grade; target: number } | null>(null);
   const micOnRef = useRef(false);
+  const tol = TOLERANCES[prefs.strictness] ?? TOLERANCES.souple;
+  // Lu depuis les callbacks audio : une ref évite de capturer une valeur périmée.
+  const tolRef = useRef(tol);
+  tolRef.current = tol;
   const captureRef = useRef<Capture | null>(null);
 
   /** Clôt la note en cours de capture et l'évalue. */
@@ -90,7 +94,7 @@ export function App() {
     const c = captureRef.current;
     captureRef.current = null;
     if (!c) return;
-    const grade = gradeNote(c.samples, c.target);
+    const grade = gradeNote(c.samples, c.target, tolRef.current);
     setGrades((prev) => {
       const arr = [...(prev[c.rep] ?? [])];
       arr[c.idx] = grade;
@@ -879,6 +883,23 @@ export function App() {
                 ))}
               </div>
             </div>
+            <div className="field">
+              <span>
+                Exigence <strong>± {tol.good} cents</strong>
+              </span>
+              <div className="seg">
+                {STRICTNESS_LABELS.map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={prefs.strictness === id ? "on" : ""}
+                    onClick={() => setPref("strictness", id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <p className="muted small hint">
               {prefs.micMode === "headphones"
                 ? "Recommandé : le micro reçoit votre voix brute, sans aucun filtrage."
@@ -920,7 +941,7 @@ export function App() {
                     <span className="meter-mid" />
                     <span
                       className={
-                        "meter-needle" + (Math.abs(cents) <= 20 ? " good" : Math.abs(cents) <= 50 ? " near" : " off")
+                        "meter-needle" + (Math.abs(cents) <= tol.good ? " good" : Math.abs(cents) <= tol.near ? " near" : " off")
                       }
                       style={{ left: `${50 + Math.max(-50, Math.min(50, cents / 2))}%` }}
                     />

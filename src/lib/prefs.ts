@@ -1,6 +1,7 @@
 // Préférences utilisateur persistées dans localStorage.
 import type { Timbre } from "../audio/synth";
 import type { Direction, Mode } from "./exercises";
+import type { Strictness } from "./grading";
 import type { Accidental, Notation } from "./notes";
 
 export interface Prefs {
@@ -21,6 +22,8 @@ export interface Prefs {
   customMode: Mode;
   /** "headphones" = aucun traitement micro ; "speakers" = annulation d'écho du navigateur. */
   micMode: "headphones" | "speakers";
+  /** Tolérance de justesse. */
+  strictness: Strictness;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -40,6 +43,7 @@ export const DEFAULT_PREFS: Prefs = {
   customPattern: "1 3 5 8 5 3 1:3",
   customMode: "major",
   micMode: "headphones",
+  strictness: "souple",
 };
 
 export const PREFS_KEY = "octavia.prefs.v1";

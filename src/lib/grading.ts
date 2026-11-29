@@ -12,13 +12,32 @@ export interface Grade {
   dir: number;
 }
 
-export const TOLERANCE = { good: 30, near: 60 };
+export type Strictness = "souple" | "normal" | "strict";
+
+export interface Tolerance {
+  /** Écart max en cents pour "juste". */
+  good: number;
+  /** Écart max en cents pour "presque". Reste sous 100 (un demi-ton) pour qu'une mauvaise note reste fausse. */
+  near: number;
+}
+
+export const TOLERANCES: Record<Strictness, Tolerance> = {
+  souple: { good: 50, near: 80 },
+  normal: { good: 35, near: 65 },
+  strict: { good: 20, near: 45 },
+};
+
+export const STRICTNESS_LABELS: [Strictness, string][] = [
+  ["souple", "Souple"],
+  ["normal", "Normal"],
+  ["strict", "Strict"],
+];
 
 /**
  * `samples` = hauteurs MIDI captées pendant la note. On ignore le premier tiers
  * (attaque, glissando d'approche) et on prend la médiane du reste.
  */
-export function gradeNote(samples: number[], target: number): Grade {
+export function gradeNote(samples: number[], target: number, tol: Tolerance = TOLERANCES.souple): Grade {
   const tail = samples.slice(Math.floor(samples.length * 0.35));
   if (tail.length < 2) return { verdict: "missed", cents: 0, sung: null, dir: 0 };
 
@@ -26,13 +45,13 @@ export function gradeNote(samples: number[], target: number): Grade {
   const sung = sorted[Math.floor(sorted.length / 2)];
   const cents = Math.round((sung - target) * 100);
   const abs = Math.abs(cents);
-  const dir = abs <= TOLERANCE.good ? 0 : Math.sign(cents);
+  const dir = abs <= tol.good ? 0 : Math.sign(cents);
 
-  if (abs <= TOLERANCE.good) return { verdict: "good", cents, sung, dir: 0 };
-  if (abs <= TOLERANCE.near) return { verdict: "near", cents, sung, dir };
+  if (abs <= tol.good) return { verdict: "good", cents, sung, dir: 0 };
+  if (abs <= tol.near) return { verdict: "near", cents, sung, dir };
   for (const octave of [12, -12, 24, -24]) {
     const c = Math.round((sung - target - octave) * 100);
-    if (Math.abs(c) <= TOLERANCE.near) return { verdict: "octave", cents: c, sung, dir: octave > 0 ? 1 : -1 };
+    if (Math.abs(c) <= tol.near) return { verdict: "octave", cents: c, sung, dir: octave > 0 ? 1 : -1 };
   }
   return { verdict: "off", cents, sung, dir };
 }
