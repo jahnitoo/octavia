@@ -24,6 +24,8 @@ interface Props {
   describe: (g: Grade, target: number) => string;
   phase: string;
   phaseClass: string;
+  /** Prise en cours d'enregistrement. */
+  recording?: boolean;
 }
 
 const W = 384;
@@ -40,7 +42,7 @@ const VERDICT: Record<string, { fill: string; stroke: string }> = {
   missed: { fill: "rgba(125,140,160,0.12)", stroke: "#4a5a70" },
 };
 
-export function PianoRoll({ notes, articulation, root, current, grades, trace, name, describe, phase, phaseClass }: Props) {
+export function PianoRoll({ notes, articulation, root, current, grades, trace, name, describe, phase, phaseClass, recording }: Props) {
   // Axe du temps : début de chaque note en noires.
   const starts: number[] = [];
   let total = 0;
@@ -72,6 +74,7 @@ export function PianoRoll({ notes, articulation, root, current, grades, trace, n
   return (
     <div className="roll">
       <span className={"roll-phase " + phaseClass}>{phase}</span>
+      {recording && <span className="roll-rec">● REC</span>}
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Piano-roll : notes cibles et courbe de la voix">
         {lines.map((s) => (
           <g key={s}>

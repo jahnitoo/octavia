@@ -113,6 +113,11 @@ export class Mic {
     return typeof v === "boolean" ? v : null;
   }
 
+  /** Flux brut du micro (pour l'enregistrement de la prise). */
+  get mediaStream(): MediaStream | null {
+    return this.stream;
+  }
+
   get label(): string {
     return this.stream?.getAudioTracks()[0]?.label ?? "";
   }

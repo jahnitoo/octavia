@@ -1754,3 +1754,40 @@ input[type="range"] {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+
+/* ---------- Prise audio ---------- */
+.roll-rec {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  font: 700 10px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  color: var(--bad);
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(255, 93, 93, 0.14);
+  animation: rec 1.2s ease-in-out infinite;
+}
+@keyframes rec {
+  50% {
+    opacity: 0.45;
+  }
+}
+.pill.voice {
+  border-color: var(--voice);
+  color: var(--voice);
+}
+.pill.voice.on {
+  background: var(--voice);
+  color: var(--well);
+}
+a.pill {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.report-take {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

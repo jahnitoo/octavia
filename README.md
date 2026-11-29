@@ -46,7 +46,7 @@ Sources reconstruites à partir du build minifié `Octavia.html` (Vite + React 1
 |---|---|---|
 | 1 | Vrais noms de notes avec octave (Sol2) | ✅ 3 notations, dièses/bémols auto |
 | 2 | Vitesse réglable type YouTube | ✅ 0,25× à 2×, pastilles + slider, raccourcis `<` `>` |
-| 3 | Enregistrer sa voix et se réécouter | ❌ à faire |
+| 3 | Enregistrer sa voix et se réécouter | ✅ prise automatique voix + piano, en mémoire, réécoute et téléchargement |
 | 4 | Feedback auto sur les transitions faibles, montée vs descente | 🟡 verdict par note + tonalités à retravailler, pas d'analyse par intervalle ni par sens |
 | 5 | Suivi de progression par exercice dans le temps | ❌ score de session uniquement, rien n'est historisé |
 | 6 | Navigation au scratch / swipe dans l'exercice | 🟡 saut par tonalité (clic, flèches), pas de scrub dans la timeline |

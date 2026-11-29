@@ -59,6 +59,8 @@ function buildTimeline(ex: Exercise, root: number, introChord: boolean) {
 export class Player {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** Copie de la sortie du piano, pour l'enregistrement de la prise. */
+  private tap!: MediaStreamAudioDestinationNode;
   private synth!: Synth;
   private timer: number | null = null;
   private raf = 0;
@@ -90,10 +92,18 @@ export class Player {
     this.master = ctx.createGain();
     this.master.gain.value = this.s.volume;
     this.master.connect(comp).connect(ctx.destination);
+    this.tap = ctx.createMediaStreamDestination();
+    comp.connect(this.tap);
     this.synth = new Synth(ctx, this.master);
     this.synth.timbre = this.s.timbre;
     this.ctx = ctx;
     return ctx;
+  }
+
+  /** Flux audio du piano (créé au besoin). */
+  get outputStream(): MediaStream {
+    this.ensureCtx();
+    return this.tap.stream;
   }
 
   get audioContext(): AudioContext | null {

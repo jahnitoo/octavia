@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMicPermission, listInputs, Mic, MicError, type MicErrorCode } from "./audio/mic";
 import { Player, type PlayState, type PlayerSettings } from "./audio/player";
+import { TakeRecorder, takeExtension } from "./audio/take";
 import { LatencyTest, type TestKind } from "./components/LatencyTest";
 import { Piano } from "./components/Piano";
 import { SafeSlider } from "./components/SafeSlider";
@@ -290,6 +291,7 @@ export function App() {
   }, []);
 
   const stopMic = () => {
+    takeRef.current?.stop(0);
     micRef.current?.stop();
     micRef.current = null;
     micOnRef.current = false;
@@ -362,6 +364,56 @@ export function App() {
     if (kind === "voice" && !micOn) startMic(deviceId || undefined);
     setTest(kind);
   };
+
+  // ---------- Prise audio (voix + piano), en mémoire, jamais conservée ----------
+  const takeRef = useRef<TakeRecorder | null>(null);
+  if (!takeRef.current) takeRef.current = new TakeRecorder();
+  const [takeUrl, setTakeUrl] = useState<string | null>(null);
+  const [replaying, setReplaying] = useState(false);
+  const replayRef = useRef<HTMLAudioElement | null>(null);
+  const stopReplay = () => {
+    replayRef.current?.pause();
+    replayRef.current = null;
+    setReplaying(false);
+  };
+  useEffect(() => {
+    const take = takeRef.current!;
+    take.onChange = (url) => {
+      if (!url) stopReplay();
+      setTakeUrl(url);
+    };
+    return () => take.clear();
+  }, []);
+  // Chaque lecture (pause comprise) démarre une prise neuve ; pause, arrêt ou fin la clôt.
+  useEffect(() => {
+    const take = takeRef.current!;
+    const shift = Math.max(0, prefs.latencyMs + prefs.avOffsetMs);
+    if (playState === "playing") {
+      stopReplay();
+      const voice = micRef.current?.mediaStream;
+      if (voice) take.start(voice, player.outputStream, shift);
+      else take.clear();
+    } else {
+      take.stop(shift + 400);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playState]);
+  // Changement d'exercice : la prise précédente n'a plus de sens.
+  useEffect(() => takeRef.current!.clear(), [exercise.id]);
+  const toggleReplay = () => {
+    if (replaying) return stopReplay();
+    if (!takeUrl) return;
+    const a = new Audio(takeUrl);
+    a.onended = () => setReplaying(false);
+    replayRef.current = a;
+    a.play().then(() => setReplaying(true)).catch(() => setReplaying(false));
+  };
+  const stamp = (() => {
+    const d = new Date();
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}h${p2(d.getMinutes())}`;
+  })();
+  const takeName = `holy-pitch-${exercise.id}-${stamp}.${takeExtension(takeRef.current.mime)}`;
 
   // Écran maintenu allumé tant qu'un exercice tourne ou que le micro écoute.
   const sessionActive = playState === "playing" || micOn;
@@ -572,6 +624,7 @@ export function App() {
             describe={describeGrade}
             phase={phaseLabel}
             phaseClass={playState + (inChord ? " chord" : "")}
+            recording={playState === "playing" && micOn}
           />
 
           <div className="key-row">
@@ -718,6 +771,11 @@ export function App() {
               <button type="button" className="pill" onClick={restart} title="Repartir de la première tonalité">
                 Recommencer
               </button>
+              {takeUrl && playState !== "playing" && (
+                <button type="button" className={"pill voice" + (replaying ? " on" : "")} onClick={toggleReplay}>
+                  {replaying ? "Arrêter l’écoute" : "Réécouter"}
+                </button>
+              )}
             </div>
           </div>
 
@@ -1217,7 +1275,14 @@ export function App() {
             resetScore();
             restart();
           }}
-          onClose={() => setReportState(null)}
+          onClose={() => {
+            stopReplay();
+            setReportState(null);
+          }}
+          takeUrl={takeUrl}
+          takeName={takeName}
+          replaying={replaying}
+          onReplay={toggleReplay}
         />
       )}
 

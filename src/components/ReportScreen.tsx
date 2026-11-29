@@ -10,6 +10,10 @@ interface Props {
   onDrillKey: (rep: number) => void;
   onRestart: () => void;
   onClose: () => void;
+  takeUrl: string | null;
+  takeName: string;
+  replaying: boolean;
+  onReplay: () => void;
 }
 
 function tone(score: number): string {
@@ -32,7 +36,19 @@ function Bar({ g }: { g: Group }) {
  * Bilan pensé pour tenir sur un écran de téléphone : score, une phrase sur la difficulté principale,
  * deux conseils au plus, les tonalités à reprendre. Le détail chiffré est replié.
  */
-export function ReportScreen({ exerciseName, report, history, keyName, onDrillKey, onRestart, onClose }: Props) {
+export function ReportScreen({
+  exerciseName,
+  report,
+  history,
+  keyName,
+  onDrillKey,
+  onRestart,
+  onClose,
+  takeUrl,
+  takeName,
+  replaying,
+  onReplay,
+}: Props) {
   const [detail, setDetail] = useState(false);
   const prev = history[history.length - 1];
   const delta = prev && report.score !== null ? report.score - prev.score : null;
@@ -100,6 +116,17 @@ export function ReportScreen({ exerciseName, report, history, keyName, onDrillKe
                 {keyName(k.root)} · {k.score} %
               </button>
             ))}
+          </div>
+        )}
+
+        {takeUrl && (
+          <div className="report-take">
+            <button type="button" className={"pill voice" + (replaying ? " on" : "")} onClick={onReplay}>
+              {replaying ? "Arrêter l’écoute" : "▶ Réécouter la prise"}
+            </button>
+            <a className="pill" href={takeUrl} download={takeName}>
+              Télécharger
+            </a>
           </div>
         )}
 
