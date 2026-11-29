@@ -879,7 +879,21 @@ export function App() {
             </div>
             <div className="field">
               <span>Synchro image / son</span>
-              <div className="stepper" role="group" aria-label="Synchro image / son">
+              <input
+                id="av-offset-range"
+                type="range"
+                min={-1000}
+                max={1000}
+                step={10}
+                value={prefs.avOffsetMs}
+                onChange={(e) => setAvOffset(+e.target.value)}
+                aria-label="Synchro image / son"
+              />
+              <div className="range-ends small muted">
+                <span>← Retarder le son</span>
+                <span>Retarder l’image →</span>
+              </div>
+              <div className="stepper" role="group" aria-label="Réglage fin de la synchro">
                 {[-100, -10].map((d) => (
                   <button key={d} type="button" onClick={() => setAvOffset(prefs.avOffsetMs + d)}>
                     {d}
