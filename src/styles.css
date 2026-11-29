@@ -1178,3 +1178,132 @@ input[type="range"] {
 .test-body .link-btn {
   align-self: center;
 }
+
+/* ---------- Bilan ---------- */
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.session-actions .link-btn {
+  align-self: center;
+}
+.report-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 640px;
+  width: 100%;
+  margin: 16px auto 0;
+}
+.report-body section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.report-score {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 18px !important;
+}
+.report-big {
+  font: 800 72px/0.9 var(--font-display);
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  flex: none;
+}
+.report-big small {
+  font-size: 0.4em;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.report-big.good {
+  color: var(--good);
+}
+.report-big.mid {
+  color: var(--warn);
+}
+.report-big.bad {
+  color: var(--bad);
+}
+.report-score-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.report-score-meta .up {
+  color: var(--good);
+}
+.report-score-meta .down {
+  color: var(--bad);
+}
+.report-headline {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border-left: 4px solid var(--accent);
+  font-weight: 600;
+}
+.report-tips {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.report-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px !important;
+}
+.report-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.rbar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rbar-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.rbar-fill {
+  display: block;
+  height: 100%;
+}
+.rbar-fill.good {
+  background: var(--good);
+}
+.rbar-fill.mid {
+  background: var(--warn);
+}
+.rbar-fill.bad {
+  background: var(--bad);
+}
+.rbar-val {
+  font: 700 12px/1 var(--font-mono);
+  text-align: right;
+}
+.report-keys,
+.report-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.report-actions {
+  padding-bottom: 12px;
+}

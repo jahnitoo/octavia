@@ -3,6 +3,7 @@ import { getMicPermission, listInputs, Mic, MicError, type MicErrorCode } from "
 import { Player, type PlayState, type PlayerSettings } from "./audio/player";
 import { LatencyTest, type TestKind } from "./components/LatencyTest";
 import { Piano } from "./components/Piano";
+import { ReportScreen } from "./components/ReportScreen";
 import {
   buildRoots,
   EXERCISES,
@@ -19,6 +20,7 @@ import { gradeNote, scoreOf, STRICTNESS_LABELS, TOLERANCES, type Grade } from ".
 import { micHelp } from "./lib/micHelp";
 import { freqToMidi, NOTATIONS, noteName, type Accidental, type Notation } from "./lib/notes";
 import { loadPrefs, savePrefs, type Prefs } from "./lib/prefs";
+import { buildReport, loadHistory, saveHistory, type HistoryEntry } from "./lib/report";
 
 /** Notes proposées dans les listes "Première tonalité" / "Note la plus haute" (C2 à C6). */
 const RANGE_OPTIONS = Array.from({ length: 49 }, (_, i) => 36 + i);
@@ -63,6 +65,10 @@ export function App() {
   const [inChord, setInChord] = useState(false);
   /** Écran de test de latence ouvert (image ou micro). */
   const [test, setTest] = useState<TestKind | null>(null);
+  /** Bilan ouvert : "auto" en fin d'exercice (enregistré dans l'historique), "manual" sur demande. */
+  const [reportState, setReportState] = useState<{ mode: "auto" | "manual"; history: HistoryEntry[] | null } | null>(
+    null,
+  );
 
   const settings: PlayerSettings = {
     exercise,
@@ -145,6 +151,12 @@ export function App() {
           break;
         }
         case "end":
+          // Bilan une fois la dernière note évaluée (sa fenêtre est décalée de la latence de la voix).
+          if (micOnRef.current) {
+            window.setTimeout(() => setReportState({ mode: "auto", history: null }), latRef.current + 400);
+          }
+          // Exercice terminé : la prochaine lecture repart de la première tonalité.
+          setRep(0);
           setNoteIdx(null);
           setActiveKeys(new Set());
           setInChord(false);
@@ -236,7 +248,7 @@ export function App() {
   // ---------- Raccourcis clavier ----------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (test) return; // écran de test ouvert : il gère ses propres touches
+      if (test || reportState) return; // écran de test ou bilan ouvert : il gère ses propres touches
       if ((e.target as HTMLElement).closest("input, textarea, select")) return;
       if (e.code === "Space" || e.key === "k") {
         e.preventDefault();
@@ -249,7 +261,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay, goTo, stepSpeed, rep, test]);
+  }, [togglePlay, goTo, stepSpeed, rep, test, reportState]);
 
   // ---------- Micro ----------
   const [micOn, setMicOn] = useState(false);
@@ -380,6 +392,25 @@ export function App() {
     .filter((x): x is { sc: number; i: number } => x.sc !== null && x.sc < 70)
     .sort((a, b) => a.sc - b.sc)
     .slice(0, 3);
+
+  // ---------- Bilan ----------
+  const report = useMemo(
+    () => (reportState ? buildReport(exercise, roots, grades, (m) => noteName(m, notation, accidental, m)) : null),
+    [reportState, exercise, roots, grades, notation, accidental],
+  );
+  useEffect(() => {
+    if (!reportState || reportState.history !== null || !report) return;
+    const prior = loadHistory(exercise.id);
+    if (reportState.mode === "auto" && report.score !== null && report.counted >= 5) {
+      saveHistory(exercise.id, {
+        date: new Date().toISOString(),
+        score: report.score,
+        notes: report.counted,
+        speed: prefs.speed,
+      });
+    }
+    setReportState({ ...reportState, history: prior });
+  }, [reportState, report, exercise.id, prefs.speed]);
 
   const describeGrade = (g: Grade, t: number) => {
     switch (g.verdict) {
@@ -1053,9 +1084,18 @@ export function App() {
                     À retravailler : {weakest.map((w) => `${asKey(roots[w.i])} (${w.sc} %)`).join(", ")}
                   </p>
                 )}
-                <button type="button" className="link-btn" onClick={resetScore}>
-                  Remettre le score à zéro
-                </button>
+                <div className="session-actions">
+                  <button
+                    type="button"
+                    className="chip-btn small-chip"
+                    onClick={() => setReportState({ mode: "manual", history: null })}
+                  >
+                    Voir le bilan
+                  </button>
+                  <button type="button" className="link-btn" onClick={resetScore}>
+                    Remettre le score à zéro
+                  </button>
+                </div>
               </div>
             )}
             {micOn && (
@@ -1116,6 +1156,28 @@ export function App() {
 
         </aside>
       </main>
+
+      {reportState && report && (
+        <ReportScreen
+          exerciseName={exercise.name}
+          report={report}
+          history={reportState.history ?? []}
+          keyName={asKey}
+          onDrillKey={(r) => {
+            setReportState(null);
+            setPrefs((p) => ({ ...p, loop: true }));
+            player.stop();
+            setRep(r);
+            player.play(r);
+          }}
+          onRestart={() => {
+            setReportState(null);
+            resetScore();
+            restart();
+          }}
+          onClose={() => setReportState(null)}
+        />
+      )}
 
       {test && (
         <LatencyTest
