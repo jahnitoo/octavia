@@ -138,7 +138,6 @@ export function buildRoots(start: number, top: number, ex: Exercise, direction: 
 
 /** Ralentir seulement : on n'accélère jamais au-delà du tempo de base. */
 export const SPEEDS = [0.25, 0.5, 0.75, 1];
-export const MAX_SPEED = 1;
 
 export function speedLabel(speed: number): string {
   return speed === 1 ? "Normale" : `${speed.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}×`;

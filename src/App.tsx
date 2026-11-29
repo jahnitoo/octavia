@@ -8,7 +8,6 @@ import {
   exerciseRange,
   FAMILIES,
   parsePattern,
-  MAX_SPEED,
   SPEEDS,
   speedLabel,
   VOICES,
@@ -297,6 +296,8 @@ export function App() {
       .then(async () => {
         micRef.current = mic;
         micOnRef.current = true;
+        // Le mode (casque / haut-parleurs) peut avoir changé pendant le démarrage.
+        mic.setMonitor(mode === "headphones" && prefs.monitor ? prefs.monitorVolume : 0);
         setMicOn(true);
         setMicLabel(mic.label);
         setEchoActive(mic.echoCancellationActive);
@@ -343,6 +344,12 @@ export function App() {
     setPref("latencyMs", ms);
     setCalib({ step: notes.length, total: notes.length, result: ms });
   };
+
+  // Retour voix : seulement au casque, sinon larsen garanti avec des haut-parleurs.
+  const monitorLevel = micOn && prefs.micMode === "headphones" && prefs.monitor ? prefs.monitorVolume : 0;
+  useEffect(() => {
+    micRef.current?.setMonitor(monitorLevel);
+  }, [monitorLevel, micOn]);
 
   const toggleMic = () => (micOn ? stopMic() : startMic(deviceId || undefined));
   useEffect(() => () => micRef.current?.stop(), []);
@@ -695,16 +702,6 @@ export function App() {
                   </button>
                 ))}
               </div>
-              <input
-                id="speed"
-                type="range"
-                min={0.25}
-                max={MAX_SPEED}
-                step={0.05}
-                value={prefs.speed}
-                onChange={(e) => setPref("speed", parseFloat(e.target.value))}
-                aria-label="Vitesse personnalisée"
-              />
             </div>
           </div>
 
@@ -943,6 +940,38 @@ export function App() {
                 ))}
               </div>
             </div>
+            {prefs.micMode === "headphones" && (
+              <div className="field">
+                <label className="check">
+                  <input
+                    id="monitor"
+                    type="checkbox"
+                    checked={prefs.monitor}
+                    onChange={(e) => setPref("monitor", e.target.checked)}
+                  />
+                  M’entendre dans le casque
+                </label>
+                {prefs.monitor && (
+                  <>
+                    <span>
+                      Volume du retour <strong>{Math.round(prefs.monitorVolume * 100)} %</strong>
+                    </span>
+                    <input
+                      id="monitor-volume"
+                      type="range"
+                      min={0}
+                      max={1.5}
+                      step={0.05}
+                      value={prefs.monitorVolume}
+                      onChange={(e) => setPref("monitorVolume", +e.target.value)}
+                    />
+                    <span className="small muted">
+                      En Bluetooth, le retour arrive avec du retard (effet d’écho) : un casque filaire est préférable.
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
             <div className="field">
               <span>
                 Exigence <strong>± {tol.good} cents</strong>

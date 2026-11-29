@@ -33,6 +33,8 @@ export class Mic {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private raf = 0;
+  private monitor: GainNode | null = null;
+  private monitorLevel = 0;
 
   /**
    * `echoCancellation` : à false avec un casque. À true, l'annulation d'écho du navigateur
@@ -40,7 +42,8 @@ export class Mic {
    */
   async start(onFrame: FrameHandler, deviceId?: string, echoCancellation = false): Promise<void> {
     // Contexte créé tout de suite, dans le geste utilisateur, pour éviter l'autoplay policy.
-    const ctx = new AudioContext();
+    // "interactive" : tampon le plus court possible, important pour le retour voix.
+    const ctx = new AudioContext({ latencyHint: "interactive" });
     this.ctx = ctx;
     ctx.resume();
 
@@ -86,6 +89,10 @@ export class Mic {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     source.connect(analyser);
+    // Retour voix dans le casque (coupé par défaut).
+    this.monitor = ctx.createGain();
+    this.monitor.gain.value = this.monitorLevel;
+    source.connect(this.monitor).connect(ctx.destination);
     const buf = new Float32Array(analyser.fftSize);
     const sampleRate = ctx.sampleRate;
 
@@ -110,11 +117,18 @@ export class Mic {
     return this.stream?.getAudioTracks()[0]?.label ?? "";
   }
 
+  /** Volume du retour de la voix dans le casque, 0 = coupé. */
+  setMonitor(level: number): void {
+    this.monitorLevel = Math.max(0, Math.min(1.5, level));
+    if (this.monitor && this.ctx) this.monitor.gain.setTargetAtTime(this.monitorLevel, this.ctx.currentTime, 0.03);
+  }
+
   stop(): void {
     cancelAnimationFrame(this.raf);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.ctx?.close().catch(() => {});
     this.ctx = null;
     this.stream = null;
+    this.monitor = null;
   }
 }
